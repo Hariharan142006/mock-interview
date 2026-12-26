@@ -1,0 +1,33 @@
+{
+  "name": "mock-interview-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "College Placement Mock Interview Platform (Candidate Portal, Super Admin Portal, Shared Node.js + MongoDB Backend)",
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "candidate",
+    "admin"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@mock/types && npm run build --workspace=@mock/utils",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:candidate": "npm run dev --workspace=candidate",
+    "dev:admin": "npm run dev --workspace=admin",
+    "build": "npm run build:packages && npm run build --workspace=backend && npm run build --workspace=candidate && npm run build --workspace=admin",
+    "lint": "npm run lint --workspace=backend && npm run lint --workspace=candidate && npm run lint --workspace=admin",
+    "typecheck": "npm run build:packages && npm run typecheck --workspace=packages/ui && npm run typecheck --workspace=backend && npm run typecheck --workspace=candidate && npm run typecheck --workspace=admin",
+    "test": "npm run build:packages && npm run test --workspace=backend",
+    "seed": "npm run build:packages && npm run seed --workspace=backend"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

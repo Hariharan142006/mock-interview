@@ -1,0 +1,602 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Composite Embedded Types (MongoDB Document Structures)
+// ---------------------------------------------------------------------------
+
+type SubQuestion {
+  id            String
+  prompt        String
+  questionKind  String // 'MCQ' | 'TRUE_FALSE' | 'FILL_BLANK'
+  options       String[] @default([])
+  correctAnswer String
+  marks         Float    @default(1)
+}
+
+type TestCase {
+  input          String
+  expectedOutput String
+  isHidden       Boolean @default(false)
+}
+
+type DebugHint {
+  text    String
+  penalty Float  @default(0.5)
+}
+
+type ProctoringPolicy {
+  roundType                 Int
+  enabled                   Boolean @default(true)
+  fullscreenRequired        Boolean @default(true)
+  tabSwitchLimit            Int     @default(3)
+  blockCopyPaste            Boolean @default(true)
+  webcamSnapshotIntervalSec Int     @default(30)
+  multiFaceDetection        Boolean @default(false)
+  autoSubmitOnViolation     Boolean @default(false)
+  maxViolations             Int     @default(5)
+}
+
+type AssessmentProctoringPolicy {
+  enabled                   Boolean @default(true)
+  fullscreenRequired        Boolean @default(true)
+  tabSwitchLimit            Int     @default(3)
+  blockCopyPaste            Boolean @default(true)
+  webcamSnapshotIntervalSec Int     @default(30)
+  multiFaceDetection        Boolean @default(false)
+  autoSubmitOnViolation     Boolean @default(true)
+  maxViolations             Int     @default(5)
+}
+
+type ReadinessBand {
+  label    String
+  minScore Float
+}
+
+type RubricCriterion {
+  key         String
+  label       String
+  description String?
+  maxMarks    Float
+  weightage   Float
+}
+
+type AttemptAnswer {
+  questionId          String   @db.ObjectId
+  selectedOptionIndex Int?
+  textAnswer          String?
+  subAnswers          Json?
+  audioAssetId        String?  @db.ObjectId
+  audioPlayCount      Int      @default(0)
+  markedForReview     Boolean  @default(false)
+  timeSpentSec        Float    @default(0)
+  visited             Boolean  @default(false)
+}
+
+type SectionBreakdown {
+  section        String
+  totalQuestions Int
+  correctCount   Int
+  wrongCount     Int
+  score          Float
+  maxScore       Float
+  accuracyPct    Float
+}
+
+type CodeSubmission {
+  questionId              String    @db.ObjectId
+  language                String
+  code                    String
+  passedCount             Int       @default(0)
+  totalCount              Int       @default(0)
+  runCount                Int       @default(0)
+  scoreAwarded            Float     @default(0)
+  simHash                 String?
+  plagiarismFlagged       Boolean   @default(false)
+  plagiarismSimilarityPct Float?
+  lastSubmittedAt         DateTime?
+}
+
+type HintUsed {
+  questionId String @db.ObjectId
+  hintIndex  Int
+  hintText   String
+  penalty    Float
+}
+
+type EvaluationReview {
+  evaluatorId       String   @db.ObjectId
+  scoresByCriterion Json
+  totalScore        Float
+  comment           String?
+  submittedAt       DateTime @default(now())
+}
+
+type AISessionEvent {
+  seq          Int
+  type         String // 'PROMPT' | 'AI_RESPONSE' | 'CODE_ACCEPT' | 'CODE_EDIT' | 'RUN'
+  content      String
+  codeSnapshot String?
+  language     String?
+  passedCount  Int?
+  totalCount   Int?
+  timestamp    DateTime @default(now())
+}
+
+type GDJoinLeaveLog {
+  action    String // 'JOIN' | 'LEAVE'
+  timestamp DateTime @default(now())
+}
+
+type GDParticipantMetric {
+  studentId       String           @db.ObjectId
+  speakingTimeSec Float            @default(0)
+  joinLeaveLogs   GDJoinLeaveLog[]
+}
+
+type GDFacultyEvaluation {
+  evaluatorId       String   @db.ObjectId
+  studentId         String   @db.ObjectId
+  scoresByCriterion Json
+  totalScore        Float
+  comment           String?
+  submittedAt       DateTime @default(now())
+}
+
+type GDPrivateNote {
+  id        String
+  authorId  String   @db.ObjectId
+  studentId String?  @db.ObjectId
+  content   String
+  updatedAt DateTime @default(now())
+}
+
+type GDPeerEvaluation {
+  fromStudentId String   @db.ObjectId
+  toStudentId   String   @db.ObjectId
+  clarity       Int
+  teamwork      Int
+  listening     Int
+  totalScore    Float
+  submittedAt   DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Core Collections
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         String // 'STUDENT' | 'FACULTY' | 'SUPER_ADMIN'
+  rollNumber   String?
+  orgId        String?   @db.ObjectId
+  departmentId String?   @db.ObjectId
+  batchId      String?   @db.ObjectId
+  year         Int?
+  skills       String[]  @default([])
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([role, batchId])
+  @@index([orgId, departmentId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String    @db.ObjectId
+  tokenHash String    @unique
+  familyId  String
+  portal    String // 'candidate' | 'admin'
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refreshtokens")
+}
+
+model Organization {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  code      String   @unique
+  domain    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("organizations")
+}
+
+model Department {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  orgId     String   @db.ObjectId
+  name      String
+  code      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, code])
+  @@map("departments")
+}
+
+model Batch {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  orgId            String   @db.ObjectId
+  departmentId     String   @db.ObjectId
+  name             String
+  academicYear     String
+  facultyIds       String[] @default([]) @db.ObjectId
+  evaluatorIds     String[] @default([]) @db.ObjectId
+  doubleEvaluation Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([departmentId, name, academicYear])
+  @@map("batches")
+}
+
+model Question {
+  id                 String        @id @default(auto()) @map("_id") @db.ObjectId
+  questionGroupId    String
+  version            Int           @default(1)
+  isLatest           Boolean       @default(true)
+  roundType          Int
+  subType            String
+  title              String
+  prompt             String
+  difficulty         String        @default("MEDIUM")
+  topics             String[]      @default([])
+  tags               String[]      @default([])
+  marks              Float         @default(1)
+  negativeMarks      Float         @default(0)
+  isActive           Boolean       @default(true)
+  orgId              String?       @db.ObjectId
+  departmentId       String?       @db.ObjectId
+  batchId            String?       @db.ObjectId
+  createdBy          String?       @db.ObjectId
+  // Round 1
+  audioAssetId       String?       @db.ObjectId
+  imageAssetId       String?       @db.ObjectId
+  maxPlays           Int?
+  passage            String?
+  subQuestions       SubQuestion[]
+  prepSeconds        Int?
+  durationSeconds    Int?
+  wordLimitMin       Int?
+  wordLimitMax       Int?
+  // Round 2
+  gdCategory         String?
+  // Round 3A & 6
+  section            String?
+  options            String[]      @default([])
+  correctOptionIndex Int?
+  explanation        String?
+  // Round 3B, 4, 5
+  constraints        String?
+  starterCodeByLang  Json?
+  sampleCases        TestCase[]
+  hiddenCases        TestCase[]
+  timeLimitMs        Int?
+  memoryLimitMb      Int?
+  complexityNotes    String?
+  // Round 4
+  language           String?
+  buggyCode          String?
+  fixedReferenceCode String?
+  knownBugsCount     Int?
+  hints              DebugHint[]
+  // Round 5
+  specText           String?
+  hasDeliberateTrap  Boolean?
+  trapDescription    String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([questionGroupId, version])
+  @@index([roundType, subType, isLatest, isActive])
+  @@index([orgId, departmentId, batchId])
+  @@map("questions")
+}
+
+model RoundConfig {
+  id                 String           @id @default(auto()) @map("_id") @db.ObjectId
+  roundType          Int              @unique
+  enabled            Boolean          @default(true)
+  durationSeconds    Int
+  sectionalTimers    Json?
+  questionCount      Int              @default(10)
+  sectionWeights     Json?
+  negativeMarking    Boolean          @default(false)
+  passMarks          Float            @default(40)
+  attemptLimit       Int              @default(3)
+  adaptiveDifficulty Boolean          @default(false)
+  maxAudioPlays      Int              @default(2)
+  proctoring         ProctoringPolicy
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@map("roundconfigs")
+}
+
+model FullMockConfig {
+  id                        String          @id @default(auto()) @map("_id") @db.ObjectId
+  orgId                     String?         @db.ObjectId
+  roundOrder                Int[]
+  breakSecondsBetweenRounds Int             @default(60)
+  weights                   Json
+  passThreshold             Float           @default(50)
+  readinessBands            ReadinessBand[]
+  createdAt                 DateTime        @default(now())
+  updatedAt                 DateTime        @updatedAt
+
+  @@map("fullmockconfigs")
+}
+
+model Rubric {
+  id        String            @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  roundType Int
+  subType   String
+  criteria  RubricCriterion[]
+  isActive  Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([roundType, subType, isActive])
+  @@map("rubrics")
+}
+
+model AIConfig {
+  id                     String   @id @default(auto()) @map("_id") @db.ObjectId
+  provider               String
+  modelName              String
+  encryptedApiKey        String   @default("")
+  maskedApiKey           String   @default("")
+  systemPromptTemplate   String
+  evaluationRubricPrompt String
+  temperature            Float    @default(0.2)
+  maxTokensPerSession    Int      @default(12000)
+  costPer1kInputUsd      Float    @default(0.0005)
+  costPer1kOutputUsd     Float    @default(0.0015)
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@map("aiconfigs")
+}
+
+model TestAssignment {
+  id               String                      @id @default(auto()) @map("_id") @db.ObjectId
+  title            String
+  mode             String // 'SINGLE' | 'MULTI_ROUND' | 'FULL_MOCK'
+  roundType        Int?
+  rounds           Int[]                       @default([])
+  roundQuestionMap Json?
+  batchId          String                      @db.ObjectId
+  startWindow      DateTime
+  endWindow        DateTime
+  attemptLimit     Int                         @default(1)
+  doubleEvaluation Boolean                     @default(false)
+  proctoring       AssessmentProctoringPolicy?
+  createdBy        String                      @db.ObjectId
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+
+  @@index([batchId, startWindow, endWindow])
+  @@map("testassignments")
+}
+
+model MediaAsset {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId      String   @db.ObjectId
+  category     String
+  mimeType     String
+  originalName String
+  sizeBytes    Int
+  storageKey   String   @unique
+  createdAt    DateTime @default(now())
+
+  @@index([ownerId, category])
+  @@map("mediaassets")
+}
+
+model RoundAttempt {
+  id               String             @id @default(auto()) @map("_id") @db.ObjectId
+  mockSessionId    String?            @db.ObjectId
+  assignmentId     String?            @db.ObjectId
+  gdSessionId      String?            @db.ObjectId
+  studentId        String             @db.ObjectId
+  batchId          String?            @db.ObjectId
+  roundType        Int
+  attemptNumber    Int                @default(1)
+  status           String             @default("IN_PROGRESS")
+  startedAt        DateTime           @default(now())
+  expiresAt        DateTime
+  submittedAt      DateTime?
+  questionIds      String[]           @default([]) @db.ObjectId
+  answers          AttemptAnswer[]
+  proctoringPolicy ProctoringPolicy
+  autoScore        Float              @default(0)
+  manualScore      Float?
+  finalScore       Float              @default(0)
+  maxPossibleScore Float              @default(0)
+  originalScore    Float?
+  overriddenScore  Float?
+  overrideBy       String?            @db.ObjectId
+  overrideReason   String?
+  overriddenAt     DateTime?
+  sectionBreakdown SectionBreakdown[]
+  metrics          Json?
+  codeSubmissions  CodeSubmission[]
+  hintsUsed        HintUsed[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([studentId, roundType, status])
+  @@index([studentId, roundType, gdSessionId])
+  @@index([assignmentId, studentId])
+  @@index([batchId, roundType])
+  @@index([mockSessionId])
+  @@map("roundattempts")
+}
+
+model MockSession {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  studentId          String    @db.ObjectId
+  assignmentId       String?   @db.ObjectId
+  roundOrder         Int[]
+  currentRoundIndex  Int       @default(0)
+  status             String    @default("IN_PROGRESS")
+  breakEndsAt        DateTime?
+  roundAttemptIds    String[]  @default([]) @db.ObjectId
+  finalWeightedScore Float?
+  readinessRating    String?
+  startedAt          DateTime  @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([studentId, status])
+  @@map("mocksessions")
+}
+
+model EvaluationTask {
+  id                 String             @id @default(auto()) @map("_id") @db.ObjectId
+  attemptId          String             @db.ObjectId
+  studentId          String             @db.ObjectId
+  batchId            String?            @db.ObjectId
+  questionId         String             @db.ObjectId
+  subType            String // 'SPEAKING' | 'WRITING'
+  audioAssetId       String?            @db.ObjectId
+  writingText        String?
+  wordCount          Int?
+  rubricId           String             @db.ObjectId
+  doubleEvaluation   Boolean            @default(false)
+  assignedEvaluators String[]           @default([]) @db.ObjectId
+  reviews            EvaluationReview[]
+  status             String             @default("PENDING")
+  finalAveragedScore Float?
+  maxScore           Float              @default(25)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([attemptId])
+  @@index([batchId, status])
+  @@map("evaluationtasks")
+}
+
+model AISessionLog {
+  id                   String           @id @default(auto()) @map("_id") @db.ObjectId
+  attemptId            String           @unique @db.ObjectId
+  studentId            String           @db.ObjectId
+  questionId           String           @db.ObjectId
+  events               AISessionEvent[]
+  collaborationMetrics Json?
+  outcomeScore         Float            @default(0)
+  collabScore          Float            @default(0)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@map("aisessionlogs")
+}
+
+model AIUsageLog {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  attemptId        String   @db.ObjectId
+  studentId        String   @db.ObjectId
+  provider         String
+  modelName        String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  estimatedCostUsd Float    @default(0)
+  createdAt        DateTime @default(now())
+
+  @@map("aiusagelogs")
+}
+
+model ProctoringEvent {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  attemptId       String   @db.ObjectId
+  studentId       String   @db.ObjectId
+  type            String
+  severity        String   @default("MEDIUM")
+  metadata        Json?
+  snapshotAssetId String?  @db.ObjectId
+  createdAt       DateTime @default(now())
+
+  @@index([attemptId, createdAt])
+  @@map("proctoringevents")
+}
+
+model AuditLog {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  actorId      String?  @db.ObjectId
+  actorRole    String?
+  action       String
+  resourceType String
+  resourceId   String?
+  before       Json?
+  after        Json?
+  ip           String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([resourceType, createdAt])
+  @@map("auditlogs")
+}
+
+model GDGlobalSettings {
+  id                         String   @id @default(auto()) @map("_id") @db.ObjectId
+  defaultPrepSeconds         Int      @default(120)
+  defaultDiscussSeconds      Int      @default(600)
+  minGroupSize               Int      @default(4)
+  maxGroupSize               Int      @default(8)
+  defaultPeerFeedbackEnabled Boolean  @default(true)
+  defaultRecordingEnabled    Boolean  @default(false)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  @@map("gdglobalsettings")
+}
+
+model GDSession {
+  id                  String                @id @default(auto()) @map("_id") @db.ObjectId
+  title               String
+  batchId             String                @db.ObjectId
+  topicId             String                @db.ObjectId
+  roomName            String                @unique
+  sessionCode         String                @unique
+  status              String                @default("SCHEDULED")
+  prepSeconds         Int                   @default(120)
+  discussSeconds      Int                   @default(600)
+  maxParticipants     Int                   @default(8)
+  phaseEndsAt         DateTime?
+  recordingEnabled    Boolean               @default(false)
+  peerFeedbackEnabled Boolean               @default(true)
+  recordingAssetId    String?               @db.ObjectId
+  facultyIds          String[]              @default([]) @db.ObjectId
+  participantIds      String[]              @default([]) @db.ObjectId
+  rubricId            String?               @db.ObjectId
+  participantMetrics  GDParticipantMetric[]
+  facultyEvaluations  GDFacultyEvaluation[]
+  privateNotes        GDPrivateNote[]
+  peerEvaluations     GDPeerEvaluation[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@index([batchId, status])
+  @@map("gdsessions")
+}
