@@ -13,7 +13,7 @@ Internet / Campus Network
   └── api.yourdomain.com       ──▶ Node.js Backend Cluster (port 4000, sticky WebSockets)
                                      ├── MongoDB Atlas / 3-Node Replica Set
                                      ├── Object Storage (S3 / MinIO) or Persistent Volume (/uploads)
-                                     ├── LiveKit SFU Server (wss://livekit.yourdomain.com)
+                                     ├── Self-Hosted Open-Source LiveKit SFU (Apache-2.0, $0 — ws://livekit:7880)
                                      └── Isolated Docker Compiler Host (mock-runner-*:latest)
 ```
 
@@ -36,10 +36,15 @@ Internet / Campus Network
 | `AI_ENCRYPTION_SECRET` | AES-256-GCM key for Round 5 LLM API keys | Required in production; rotate via KMS |
 | `CANDIDATE_ORIGIN` | CORS allowlist | `https://candidate.yourdomain.com` |
 | `ADMIN_ORIGIN` | CORS allowlist | `https://admin.yourdomain.com` |
-| `LIVEKIT_URL` | LiveKit WebSocket URL | `wss://livekit.yourdomain.com` |
-| `LIVEKIT_API_KEY` | LiveKit API key | From LiveKit server config |
-| `LIVEKIT_API_SECRET` | LiveKit API secret | Min 32-char secret |
+| `LIVEKIT_URL` | Internal/backend LiveKit WebSocket URL | `ws://localhost:7880` or `ws://livekit:7880` |
+| `LIVEKIT_PUBLIC_URL` | Browser-facing LiveKit URL | `wss://livekit.yourdomain.com` (defaults to `LIVEKIT_URL`) |
+| `LIVEKIT_API_KEY` | LiveKit API key | Must match `livekit/livekit.yaml` / `LIVEKIT_KEYS` |
+| `LIVEKIT_API_SECRET` | LiveKit API secret | Min 32-char secret matching LiveKit server |
 | `MAX_CONCURRENT_CONTAINERS` | Docker compiler queue cap | Tune to `floor(CPU_CORES * 2)` (e.g. `16`) |
+| `PUBLIC_URL` / `INSTABOX_URL` | Deployed public backend HTTPS URL | Enables automatic 5-min production keep-alive pings to `/api/v1/health` |
+| `KEEPALIVE_ENABLED` | Keep-alive scheduler mode (`auto`/`true`/`false`) | `auto` starts 5-minute pings when `NODE_ENV=production` |
+| `KEEPALIVE_INTERVAL_MS` | Interval between keep-alive pings (ms) | Defaults to `300000` (5 minutes) |
+| `KEEPALIVE_URLS` | Comma-separated URLs to keep awake | Overrides auto-detected backend + `CANDIDATE_ORIGIN` + `ADMIN_ORIGIN` |
 
 ### Frontends (`candidate/.env.local` & `admin/.env.local`)
 - `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`
@@ -60,6 +65,9 @@ Internet / Campus Network
    - MongoDB **must** run as a replica set (`rs0` single-node locally or multi-node / Atlas in production) for Prisma transactions/writes (`P2031` otherwise). Push indexes via `npm run db:push --workspace=backend`.
 4. **Media Storage**:
    - Persist `backend/uploads/` on a dedicated SSD volume (or swap `storage.service.ts` to an S3-compatible bucket) for Round 1 Listening clips, Student Speaking recordings, and Proctoring snapshots.
+5. **5-Minute Anti-Idle Keep-Alive (Instabox / Sleeping Containers)**:
+   - **External (Recommended for Sleeping Containers)**: Enable `.github/workflows/keepalive.yml` (runs every 5 minutes via `*/5 * * * *`) by setting repository variables `KEEPALIVE_BACKEND_URL`, `KEEPALIVE_CANDIDATE_URL`, and `KEEPALIVE_ADMIN_URL` in GitHub Settings → Secrets and variables → Actions, or run `npm run keepalive -- --urls="https://api.yourdomain.com/api/v1/health,..."` from an external uptime monitor/VM.
+   - **In-Process Self-Ping**: Set `PUBLIC_URL=https://api.yourdomain.com` (or `INSTABOX_URL` / `KEEPALIVE_URLS`) in production (`backend/.env`). While awake, `backend` automatically pings `/api/v1/health` (and your deployed `CANDIDATE_ORIGIN` / `ADMIN_ORIGIN`) every 5 minutes (`KEEPALIVE_INTERVAL_MS=300000`). Note that once a host sleeps a container, only an external pinger can wake it cleanly.
 
 ---
 

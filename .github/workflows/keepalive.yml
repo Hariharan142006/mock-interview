@@ -1,0 +1,27 @@
+name: Keep Deployed Server Warm
+
+on:
+  schedule:
+    # Ping every 5 minutes so Instabox / container hosts do not go idle
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ping deployed services (/api/v1/health + portals)
+        env:
+          KEEPALIVE_URLS: ${{ vars.KEEPALIVE_URLS || secrets.KEEPALIVE_URLS }}
+          KEEPALIVE_BACKEND_URL: ${{ vars.KEEPALIVE_BACKEND_URL || secrets.KEEPALIVE_BACKEND_URL }}
+          KEEPALIVE_CANDIDATE_URL: ${{ vars.KEEPALIVE_CANDIDATE_URL || secrets.KEEPALIVE_CANDIDATE_URL }}
+          KEEPALIVE_ADMIN_URL: ${{ vars.KEEPALIVE_ADMIN_URL || secrets.KEEPALIVE_ADMIN_URL }}
+        run: node scripts/keepalive.mjs --once

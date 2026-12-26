@@ -1,4 +1,5 @@
 import http from 'http';
+import net from 'net';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { io as ioClient } from 'socket.io-client';
@@ -13,7 +14,9 @@ import {
   UserRole,
 } from '@mock/types';
 import { createApp } from '../src/app';
+import { env, withDatabaseName } from '../src/config/env';
 import { prisma } from '../src/config/prisma';
+import { livekitService } from '../src/services/livekit.service';
 import { initSocketServer } from '../src/sockets';
 import { clearTestDb, startTestDb, TestDbContext } from './test-db';
 
@@ -598,5 +601,60 @@ describe('Phase 7: Live Group Discussion (LiveKit, Silent Observer, Non-AI Metri
       .set('Authorization', `Bearer ${adminToken}`);
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.data).toHaveLength(1);
+  });
+
+  it('normalizes Atlas URIs without a database name and switches LiveKit transport to livekit when self-hosted SFU is reachable', async () => {
+    expect(withDatabaseName('mongodb+srv://u:p@cluster.example.net/?retryWrites=true')).toBe(
+      'mongodb+srv://u:p@cluster.example.net/mock_interview_platform?retryWrites=true'
+    );
+    expect(withDatabaseName('mongodb+srv://u:p@cluster.example.net/custom_db?w=majority')).toBe(
+      'mongodb+srv://u:p@cluster.example.net/custom_db?w=majority'
+    );
+
+    const mockLkServer = net.createServer();
+    await new Promise<void>((resolve) => mockLkServer.listen(0, '127.0.0.1', resolve));
+    const addr = mockLkServer.address();
+    const lkPort = typeof addr === 'object' && addr ? addr.port : 0;
+
+    const mutableEnv = env as { LIVEKIT_URL: string; LIVEKIT_PUBLIC_URL: string };
+    const origUrl = mutableEnv.LIVEKIT_URL;
+    const origPublicUrl = mutableEnv.LIVEKIT_PUBLIC_URL;
+    try {
+      mutableEnv.LIVEKIT_URL = `ws://127.0.0.1:${lkPort}`;
+      mutableEnv.LIVEKIT_PUBLIC_URL = 'wss://livekit.campus.example.edu';
+
+      const studentGrant = await livekitService.mintRoomToken({
+        roomName: 'gd-room-selfhosted',
+        identity: studentIds[0],
+        name: 'Student 1',
+        isObserver: false,
+      });
+      expect(studentGrant.transport).toBe('livekit');
+      expect(studentGrant.livekitUrl).toBe('wss://livekit.campus.example.edu');
+      const decodedStudent = jwt.verify(
+        studentGrant.token,
+        env.LIVEKIT_API_SECRET
+      ) as jwt.JwtPayload & { video?: { room?: string; canPublish?: boolean; hidden?: boolean } };
+      expect(decodedStudent.video?.room).toBe('gd-room-selfhosted');
+      expect(decodedStudent.video?.canPublish).toBe(true);
+      expect(decodedStudent.video?.hidden).toBe(false);
+
+      const observerGrant = await livekitService.mintRoomToken({
+        roomName: 'gd-room-selfhosted',
+        identity: facultyId,
+        name: 'Faculty 1',
+        isObserver: true,
+      });
+      const decodedObserver = jwt.verify(
+        observerGrant.token,
+        env.LIVEKIT_API_SECRET
+      ) as jwt.JwtPayload & { video?: { canPublish?: boolean; hidden?: boolean } };
+      expect(decodedObserver.video?.canPublish).toBe(false);
+      expect(decodedObserver.video?.hidden).toBe(true);
+    } finally {
+      mutableEnv.LIVEKIT_URL = origUrl;
+      mutableEnv.LIVEKIT_PUBLIC_URL = origPublicUrl;
+      await new Promise<void>((resolve) => mockLkServer.close(() => resolve()));
+    }
   });
 });

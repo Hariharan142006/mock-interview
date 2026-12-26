@@ -32,9 +32,9 @@ A complete 6-round Mock Interview Platform built as **two Next.js web applicatio
 
 ### Prerequisites
 - **Node.js** `>= 20`
-- **MongoDB** `>= 7.0` running locally (`mongodb://127.0.0.1:27017`) **configured as a replica set** (e.g. single-node `rs0`, required by Prisma's MongoDB transaction engine for write operations)
-- **Docker** *(optional; used strictly for building & running the isolated compiler sandbox images in `compiler/`)*
-- **LiveKit Server** *(optional locally for live WebRTC media in Round 2; GD rooms degrade gracefully with built-in WebRTC + Socket.IO signaling)*
+- **MongoDB** (`>= 7.0` local replica set `rs0` OR **MongoDB Atlas `mongodb+srv://...`** cluster — required by Prisma's MongoDB transactions)
+- **Docker** *(optional; used strictly for running isolated code-execution sandboxes in `compiler/`)*
+- **Self-Hosted Open-Source LiveKit Server** *(Apache-2.0 license, `$0` free — run natively via `npm run dev:livekit` or via `livekit/docker-compose.yml`; GD rooms also fall back gracefully to built-in WebRTC + Socket.IO signaling if LiveKit isn't started)*
 
 ### 1. Enable Single-Node MongoDB Replica Set (`rs0`) for Prisma
 Prisma (`provider = "mongodb"`) requires MongoDB to run as a replica set before executing `seed` or API writes (`P2031` otherwise):
@@ -78,9 +78,10 @@ Seeded credentials:
 - **Faculty** (`http://localhost:3000/login`): `faculty1@ait.edu` / `Faculty@1234`
 - **Student** (`http://localhost:3000/login`): `student1@ait.edu` / `Student@1234`
 
-### 5. Run Development Servers
+### 5. Start Open-Source LiveKit & Development Servers
 In separate terminals:
 ```bash
+npm run dev:livekit   # Optional for local dev; starts Apache-2.0 LiveKit SFU on ws://localhost:7880
 npm run dev:backend
 npm run dev:candidate
 npm run dev:admin

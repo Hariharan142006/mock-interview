@@ -19,7 +19,7 @@ async function isLiveKitServerReachable(livekitUrl: string): Promise<boolean> {
         socket.destroy();
         resolve(ok);
       };
-      socket.setTimeout(150);
+      socket.setTimeout(600);
       socket.once('connect', () => done(true));
       socket.once('timeout', () => done(false));
       socket.once('error', () => done(false));
@@ -30,6 +30,10 @@ async function isLiveKitServerReachable(livekitUrl: string): Promise<boolean> {
 }
 
 export const livekitService = {
+  async checkReachable(): Promise<boolean> {
+    return isLiveKitServerReachable(env.LIVEKIT_URL);
+  },
+
   async mintRoomToken(params: {
     roomName: string;
     identity: string;
@@ -64,7 +68,7 @@ export const livekitService = {
 
     return {
       token,
-      livekitUrl: env.LIVEKIT_URL,
+      livekitUrl: env.LIVEKIT_PUBLIC_URL || env.LIVEKIT_URL,
       roomName: params.roomName,
       isObserver: params.isObserver,
       transport: reachable ? 'livekit' : 'webrtc',

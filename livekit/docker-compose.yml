@@ -1,0 +1,18 @@
+# Open-Source Self-Hosted LiveKit SFU (Apache-2.0 License — Free, $0)
+# Usage:
+#   docker compose -f livekit/docker-compose.yml --env-file backend/.env up -d
+
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: placeprep-livekit
+    restart: unless-stopped
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50060:50000-50060/udp"
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-secret_dev_livekit_key_minimum_32_chars}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    command: --config /etc/livekit.yaml

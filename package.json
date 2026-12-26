@@ -14,6 +14,8 @@
     "dev:backend": "npm run dev --workspace=backend",
     "dev:candidate": "npm run dev --workspace=candidate",
     "dev:admin": "npm run dev --workspace=admin",
+    "dev:livekit": "powershell -ExecutionPolicy Bypass -File livekit/start-livekit.ps1",
+    "keepalive": "node scripts/keepalive.mjs",
     "build": "npm run build:packages && npm run build --workspace=backend && npm run build --workspace=candidate && npm run build --workspace=admin",
     "lint": "npm run lint --workspace=backend && npm run lint --workspace=candidate && npm run lint --workspace=admin",
     "typecheck": "npm run build:packages && npm run typecheck --workspace=packages/ui && npm run typecheck --workspace=backend && npm run typecheck --workspace=candidate && npm run typecheck --workspace=admin",

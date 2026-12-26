@@ -780,12 +780,10 @@ export const LiveKitRoomGrid: React.FC<{
           if (!active) return;
           setTransport('livekit');
           setConnectionNote(
-            isObserver ? 'Connected as Silent Faculty Observer · LiveKit' : 'Meet Live · LiveKit SFU'
+            isObserver
+              ? 'Connected as Silent Faculty Observer · Open-Source LiveKit SFU'
+              : 'Meet Live · Open-Source LiveKit SFU'
           );
-          if (!isObserver) {
-            await room.localParticipant.setCameraEnabled(cameraOnRef.current).catch(() => undefined);
-            await room.localParticipant.setMicrophoneEnabled(!mutedRef.current).catch(() => undefined);
-          }
           rebuildLiveKitStreams();
         } catch {
           if (active) {
@@ -809,12 +807,29 @@ export const LiveKitRoomGrid: React.FC<{
     };
   }, [session.id, isObserver, startWebRtcMesh, cleanupWebRtc]);
 
-  // Attach newly acquired/refreshed local tracks onto all active WebRTC peers immediately
+  // Attach newly acquired/refreshed local tracks onto LiveKit SFU or WebRTC mesh peers
   useEffect(() => {
-    if (!localStream || isObserver || transport !== 'webrtc') return;
+    if (!localStream || isObserver || transport === 'connecting') return;
     (async () => {
-      for (const [, entry] of peersRef.current) {
-        await syncLocalTracksToPeer(entry.pc, localStream);
+      if (transport === 'livekit' && roomRef.current) {
+        const localParticipant = roomRef.current.localParticipant;
+        const alreadyPublished = new Set<MediaStreamTrack>();
+        for (const pub of localParticipant.trackPublications.values()) {
+          const mediaTrack = pub.track?.mediaStreamTrack;
+          if (mediaTrack) alreadyPublished.add(mediaTrack);
+        }
+        for (const track of localStream.getTracks()) {
+          if (!alreadyPublished.has(track)) {
+            const pub = await localParticipant.publishTrack(track).catch(() => undefined);
+            if (pub && !track.enabled) {
+              await pub.mute().catch(() => undefined);
+            }
+          }
+        }
+      } else if (transport === 'webrtc') {
+        for (const [, entry] of peersRef.current) {
+          await syncLocalTracksToPeer(entry.pc, localStream);
+        }
       }
       rtcSocketRef.current?.emit('gd:rtc-media-state', {
         sessionId: session.id,
@@ -1021,8 +1036,12 @@ export const LiveKitRoomGrid: React.FC<{
     stream?.getAudioTracks().forEach((t) => {
       t.enabled = !nextMuted;
     });
-    if (transport === 'livekit') {
-      await roomRef.current?.localParticipant.setMicrophoneEnabled(!nextMuted).catch(() => undefined);
+    if (transport === 'livekit' && roomRef.current) {
+      for (const pub of roomRef.current.localParticipant.trackPublications.values()) {
+        if (pub.kind === Track.Kind.Audio) {
+          await (nextMuted ? pub.mute() : pub.unmute()).catch(() => undefined);
+        }
+      }
     }
     rtcSocketRef.current?.emit('gd:rtc-media-state', {
       sessionId: session.id,
@@ -1050,8 +1069,12 @@ export const LiveKitRoomGrid: React.FC<{
     stream?.getVideoTracks().forEach((t) => {
       t.enabled = nextCam;
     });
-    if (transport === 'livekit') {
-      await roomRef.current?.localParticipant.setCameraEnabled(nextCam).catch(() => undefined);
+    if (transport === 'livekit' && roomRef.current) {
+      for (const pub of roomRef.current.localParticipant.trackPublications.values()) {
+        if (pub.kind === Track.Kind.Video) {
+          await (nextCam ? pub.unmute() : pub.mute()).catch(() => undefined);
+        }
+      }
     }
     rtcSocketRef.current?.emit('gd:rtc-media-state', {
       sessionId: session.id,

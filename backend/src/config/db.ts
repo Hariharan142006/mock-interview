@@ -1,18 +1,6 @@
-import { env } from './env';
+import { env, withDatabaseName } from './env';
 import { logger } from './logger';
 import { getPrismaClient, setPrismaDatasourceUrl } from './prisma';
-
-function withDatabaseName(uri: string, fallbackDb = 'mock_interview_platform'): string {
-  try {
-    const parsed = new URL(uri);
-    if (!parsed.pathname || parsed.pathname === '/') {
-      parsed.pathname = `/${fallbackDb}`;
-    }
-    return parsed.toString();
-  } catch {
-    return uri;
-  }
-}
 
 export async function connectDatabase(uri = env.DATABASE_URL): Promise<void> {
   const normalizedUri = withDatabaseName(uri);

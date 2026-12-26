@@ -1,3 +1,4 @@
+import http from 'http';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -9,7 +10,13 @@ import {
   UserRole,
 } from '@mock/types';
 import { createApp } from '../src/app';
+import { resolveKeepAliveUrls } from '../src/config/env';
 import { prisma } from '../src/config/prisma';
+import {
+  pingKeepAliveTargets,
+  startKeepAliveJob,
+  stopKeepAliveJob,
+} from '../src/jobs/keepalive.job';
 import { pdfService } from '../src/services/pdf.service';
 import { clearTestDb, startTestDb, TestDbContext } from './test-db';
 
@@ -147,5 +154,71 @@ describe('Phase 5 Reliability: Request Error Mapping & Unicode PDF Export', () =
       departmentComparisons: [{ department: 'தமிழ் கணினி (Tamil CS)', avgPct: 84, attempts: 20 }],
     });
     expect(adminReportBuf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
+  it('resolves deployment keep-alive targets cleanly and pings targets without throwing on failures', async () => {
+    expect(
+      resolveKeepAliveUrls({
+        NODE_ENV: 'test',
+        KEEPALIVE_ENABLED: 'auto',
+        INSTABOX_URL: 'https://api.instabox.example.com',
+        CANDIDATE_ORIGIN: 'https://portal.instabox.example.com',
+        ADMIN_ORIGIN: 'http://localhost:3001',
+      })
+    ).toEqual([]);
+
+    expect(
+      resolveKeepAliveUrls({
+        NODE_ENV: 'production',
+        KEEPALIVE_ENABLED: 'auto',
+        INSTABOX_URL: 'https://api.instabox.example.com',
+        CANDIDATE_ORIGIN: 'https://portal.instabox.example.com',
+        ADMIN_ORIGIN: 'http://localhost:3001',
+      })
+    ).toEqual([
+      'https://api.instabox.example.com/api/v1/health',
+      'https://portal.instabox.example.com/',
+    ]);
+
+    expect(
+      resolveKeepAliveUrls({
+        NODE_ENV: 'production',
+        KEEPALIVE_ENABLED: 'false',
+        KEEPALIVE_URLS: 'https://api.instabox.example.com/api/v1/health',
+        CANDIDATE_ORIGIN: 'https://portal.instabox.example.com',
+        ADMIN_ORIGIN: 'https://admin.instabox.example.com',
+      })
+    ).toEqual([]);
+
+    const server = http.createServer((req, res) => {
+      if (req.url === '/api/v1/health') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"status":"ok"}');
+      } else {
+        res.writeHead(503);
+        res.end('busy');
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+
+    try {
+      const okUrl = `http://127.0.0.1:${port}/api/v1/health`;
+      const warnUrl = `http://127.0.0.1:${port}/down`;
+
+      const pingRes = await pingKeepAliveTargets([okUrl, warnUrl]);
+      expect(pingRes).toEqual([
+        { url: okUrl, ok: true, status: 200 },
+        { url: warnUrl, ok: false, status: 503 },
+      ]);
+
+      const started = startKeepAliveJob([okUrl], 300_000);
+      expect(started).toEqual([okUrl]);
+      stopKeepAliveJob();
+    } finally {
+      stopKeepAliveJob();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

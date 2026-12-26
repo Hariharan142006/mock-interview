@@ -1,0 +1,19 @@
+# Open-Source Self-Hosted LiveKit SFU Configuration (Apache-2.0 License, $0)
+# API keys are injected at runtime via LIVEKIT_KEYS="<LIVEKIT_API_KEY>: <LIVEKIT_API_SECRET>"
+# (loaded automatically from backend/.env by livekit/start-livekit.ps1 or docker-compose.yml).
+
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50060
+  use_external_ip: false
+
+room:
+  auto_create: true
+  empty_timeout: 300
+  max_participants: 16
+
+logging:
+  level: info

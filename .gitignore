@@ -10,3 +10,5 @@ uploads/
 *.log
 coverage/
 .DS_Store
+livekit/bin/
+.playwright-mcp/
