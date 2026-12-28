@@ -16,6 +16,7 @@ import { WritingEditor } from '@/components/organisms/communication/WritingEdito
 import { isAttemptAnswerCompleted } from '@/components/organisms/exam/QuestionPalette';
 import { UnstopExamShell } from '@/components/templates/UnstopExamShell';
 import { useAutosave } from '@/hooks/useAutosave';
+import { useQuestionTimer } from '@/hooks/useQuestionTimer';
 import { useServerTimer } from '@/hooks/useServerTimer';
 import { useSubmittedQuestions } from '@/hooks/useSubmittedQuestions';
 import { attemptService } from '@/services/attempt.service';
@@ -47,6 +48,8 @@ export default function Round1CommunicationExamPage() {
   }, [params.attemptId, router, pushToast]);
 
   const { submittedIndices, markSubmitted } = useSubmittedQuestions(attempt?.id);
+
+  useQuestionTimer(Boolean(attempt), currentIdx, setAnswers);
 
   const { saving, lastSavedAt, saveError, flushSave } = useAutosave(
     attempt?.id,

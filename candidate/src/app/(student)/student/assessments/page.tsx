@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   KeyRound,
-  Play,
   RotateCcw,
   Sparkles,
   Video,
@@ -62,7 +61,6 @@ export default function StudentAssessmentsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<AssessmentFilter>('all');
   const [search, setSearch] = useState('');
-  const [startingMock, setStartingMock] = useState(false);
   const [gdCodeInput, setGdCodeInput] = useState('');
   const [joiningGd, setJoiningGd] = useState(false);
 
@@ -103,17 +101,6 @@ export default function StudentAssessmentsPage() {
       (g) => g.title.toLowerCase().includes(q) || g.topicTitle.toLowerCase().includes(q)
     );
   }, [gdSessions, q]);
-
-  const handleStartFullMock = async () => {
-    setStartingMock(true);
-    try {
-      const session = await attemptService.startMockSession();
-      router.push(`/student/mock/${session.id}`);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Unable to start Full Mock Drive', 'error');
-      setStartingMock(false);
-    }
-  };
 
   const handleJoinGdByCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,10 +147,23 @@ export default function StudentAssessmentsPage() {
               </p>
             </div>
 
-            <Button size="lg" loading={startingMock} onClick={handleStartFullMock}>
-              <Play className="h-4 w-4" />
-              Start Full Mock Interview
-            </Button>
+            {inProgressAttempts.length > 0 ? (
+              <Link
+                href={`/student/exam/round${inProgressAttempts[0].roundType}/${inProgressAttempts[0].id}`}
+              >
+                <Button size="lg">
+                  Resume Active Round
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/student/history">
+                <Button size="lg" variant="secondary">
+                  View Attempt History
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
 

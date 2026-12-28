@@ -8,7 +8,7 @@ import { Skeleton } from '../atoms/Skeleton';
 export interface DataColumn<T> {
   key: string;
   header: string;
-  render: (row: T) => React.ReactNode;
+  render: (row: T, index: number) => React.ReactNode;
   className?: string;
 }
 
@@ -86,7 +86,7 @@ export function DataTable<T>({
               </td>
             </tr>
           ) : (
-            data.map((row) => (
+            data.map((row, rowIdx) => (
               <tr
                 key={rowKey(row)}
                 className="transition-colors hover:bg-zinc-50/90 dark:hover:bg-zinc-800/40"
@@ -96,7 +96,7 @@ export function DataTable<T>({
                     key={col.key}
                     className={cn('px-4 py-3.5 text-zinc-700 dark:text-zinc-300', col.className)}
                   >
-                    {col.render(row)}
+                    {col.render(row, rowIdx)}
                   </td>
                 ))}
               </tr>

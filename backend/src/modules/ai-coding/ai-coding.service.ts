@@ -147,10 +147,12 @@ export const aiCodingService = {
     studentId: string,
     input: {
       questionId: string;
-      type: 'CODE_ACCEPT' | 'CODE_EDIT';
+      type: 'CODE_ACCEPT' | 'CODE_EDIT' | 'RUN';
       codeSnapshot: string;
       language?: string;
       content?: string;
+      passedCount?: number;
+      totalCount?: number;
     }
   ): Promise<AISessionLogDTO> {
     if (!isValidObjectId(attemptId)) {
@@ -174,9 +176,13 @@ export const aiCodingService = {
         input.content ??
         (input.type === 'CODE_ACCEPT'
           ? 'Applied AI suggested code to editor'
-          : 'Manually edited code in editor'),
+          : input.type === 'RUN'
+            ? `Browser Sample Run: ${input.passedCount ?? 0}/${input.totalCount ?? 0} passed`
+            : 'Manually edited code in editor'),
       codeSnapshot: input.codeSnapshot,
       language: input.language,
+      passedCount: input.passedCount,
+      totalCount: input.totalCount,
     });
 
     return toAISessionLogDTO(session);

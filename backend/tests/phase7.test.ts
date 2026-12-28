@@ -305,6 +305,28 @@ describe('Phase 7: Live Group Discussion (LiveKit, Silent Observer, Non-AI Metri
     expect(joinRes.body.data.id).toBe(created.id);
     expect(joinRes.body.data.participantIds).toContain(studentIds[0]);
 
+    // Student without matching batchId is rejected from joining via code
+    const outsiderHash = await bcrypt.hash('TestPass123!', 10);
+    await prisma.user.create({
+      data: {
+        name: 'Outsider Student',
+        email: 'outsider@other.edu',
+        passwordHash: outsiderHash,
+        role: UserRole.STUDENT,
+      },
+    });
+    const outLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'outsider@other.edu',
+      password: 'TestPass123!',
+      portal: PortalType.CANDIDATE,
+    });
+    const outsiderJoin = await request(app)
+      .post('/api/v1/gd/sessions/join-by-code')
+      .set('Authorization', `Bearer ${outLogin.body.data.tokens.accessToken}`)
+      .send({ sessionCode: created.sessionCode });
+    expect(outsiderJoin.status).toBe(403);
+    expect(outsiderJoin.body.code).toBe('GD_BATCH_MISMATCH');
+
     const tokenRes = await request(app)
       .post(`/api/v1/gd/sessions/${created.id}/token`)
       .set('Authorization', `Bearer ${studentTokens[0]}`);

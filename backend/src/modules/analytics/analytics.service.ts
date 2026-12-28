@@ -101,11 +101,14 @@ export const analyticsService = {
     if (!student) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
 
     const userWhere: Prisma.UserWhereInput = { role: UserRole.STUDENT, isActive: true };
-    if (scope === 'batch' && student.batchId) {
+    if (scope === 'batch') {
+      if (!student.batchId) return [];
       userWhere.batchId = student.batchId;
-    } else if (scope === 'department' && student.departmentId) {
+    } else if (scope === 'department') {
+      if (!student.departmentId) return [];
       userWhere.departmentId = student.departmentId;
-    } else if (scope === 'college' && student.orgId) {
+    } else if (scope === 'college') {
+      if (!student.orgId) return [];
       userWhere.orgId = student.orgId;
     }
 

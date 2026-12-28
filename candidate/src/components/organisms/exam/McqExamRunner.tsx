@@ -13,10 +13,14 @@ import {
 import { ExamWorkspaceSkeleton, useToast } from '@mock/ui';
 import { cn } from '@mock/utils';
 import { PromptImagePreview } from '@/components/molecules/PromptImagePreview';
-import { MonacoCodeWorkspace } from '@/components/organisms/coding/MonacoCodeWorkspace';
+import {
+  MonacoCodeWorkspace,
+  MonacoCodeWorkspaceHandle,
+} from '@/components/organisms/coding/MonacoCodeWorkspace';
 import { isAttemptAnswerCompleted } from '@/components/organisms/exam/QuestionPalette';
 import { UnstopExamShell } from '@/components/templates/UnstopExamShell';
 import { useAutosave } from '@/hooks/useAutosave';
+import { useQuestionTimer } from '@/hooks/useQuestionTimer';
 import { useServerTimer } from '@/hooks/useServerTimer';
 import { useSubmittedQuestions } from '@/hooks/useSubmittedQuestions';
 import { attemptService } from '@/services/attempt.service';
@@ -31,8 +35,10 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingCurrent, setSubmittingCurrent] = useState(false);
 
-  const lastTickRef = useRef<number>(Date.now());
+  const codeWorkspaceRef = useRef<MonacoCodeWorkspaceHandle | null>(null);
+  const dirtyCodeQIdsRef = useRef<Set<string>>(new Set());
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
@@ -69,21 +75,7 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
   );
 
   // Track time spent on active question every second
-  useEffect(() => {
-    if (!attempt) return;
-    lastTickRef.current = Date.now();
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const delta = Math.max(1, Math.round((now - lastTickRef.current) / 1000));
-      lastTickRef.current = now;
-      setAnswers((prev) =>
-        prev.map((a, idx) =>
-          idx === currentIdx ? { ...a, timeSpentSec: a.timeSpentSec + delta, visited: true } : a
-        )
-      );
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [attempt, currentIdx]);
+  useQuestionTimer(Boolean(attempt), currentIdx, setAnswers);
 
   const { saving, lastSavedAt, saveError, flushSave } = useAutosave(
     attempt?.id,
@@ -96,6 +88,15 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
       if (!attempt || submitting) return;
       setSubmitting(true);
       try {
+        const activeQ = attempt.questions[currentIdx];
+        if (
+          !allowOnExpiry &&
+          activeQ?.subType === QuestionSubType.CODING &&
+          codeWorkspaceRef.current &&
+          (!submittedIndices.has(currentIdx) || dirtyCodeQIdsRef.current.has(activeQ.id))
+        ) {
+          await codeWorkspaceRef.current.submitCode();
+        }
         try {
           await flushSave();
         } catch (saveErr) {
@@ -118,7 +119,7 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
         setSubmitting(false);
       }
     },
-    [attempt, submitting, flushSave, pushToast, router]
+    [attempt, currentIdx, submittedIndices, submitting, flushSave, pushToast, router]
   );
 
   const handleExpirySubmit = useCallback(() => {
@@ -201,7 +202,21 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
   };
 
   const handleSubmitCurrent = async () => {
-    if (!isAttemptAnswerCompleted(currentAnswer)) return;
+    if (!currentQuestion || !isAttemptAnswerCompleted(currentAnswer)) return;
+    if (isCodingQuestion) {
+      const needsServerSubmit =
+        !submittedIndices.has(currentIdx) ||
+        dirtyCodeQIdsRef.current.has(currentQuestion.id);
+      if (needsServerSubmit && codeWorkspaceRef.current) {
+        setSubmittingCurrent(true);
+        try {
+          const res = await codeWorkspaceRef.current.submitCode();
+          if (!res) return;
+        } finally {
+          setSubmittingCurrent(false);
+        }
+      }
+    }
     markSubmitted(currentIdx);
     flushSave().catch(() => undefined);
     if (currentIdx < total - 1) {
@@ -312,9 +327,11 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
   const rightContent = currentQuestion ? (
     isCodingQuestion ? (
       <MonacoCodeWorkspace
+        ref={codeWorkspaceRef}
         key={currentQuestion.id}
         attemptId={attempt.id}
         question={currentQuestion}
+        roundType={attempt.roundType}
         variant="split"
         borderless
         initialCode={
@@ -326,6 +343,7 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
             ?.language as ProgrammingLanguage | undefined
         }
         onCodeChange={(code) => {
+          dirtyCodeQIdsRef.current.add(currentQuestion.id);
           setAnswers((prev) =>
             prev.map((a, idx) =>
               idx === currentIdx ? { ...a, textAnswer: code, visited: true } : a
@@ -333,7 +351,10 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
           );
         }}
         onExecutionComplete={(_res, isSubmit) => {
-          if (isSubmit) markSubmitted(currentIdx);
+          if (isSubmit) {
+            dirtyCodeQIdsRef.current.delete(currentQuestion.id);
+            markSubmitted(currentIdx);
+          }
         }}
       />
     ) : (
@@ -429,6 +450,7 @@ export const McqExamRunner: React.FC<{ attemptId: string }> = ({ attemptId }) =>
       onPrevious={() => selectQuestion(currentIdx - 1)}
       onSkip={handleSkip}
       onSubmitCurrent={handleSubmitCurrent}
+      submittingCurrent={submittingCurrent}
       onFinishRound={handleFinishRound}
       submittingRound={submitting}
       backLabel={backLabel}

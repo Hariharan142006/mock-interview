@@ -687,6 +687,18 @@ export const FacultyInspectModal: React.FC<FacultyInspectModalProps> = ({
                           {rev.marksAwarded} marks
                         </Badge>
                       </div>
+                      {rev.subQuestionReviews && rev.subQuestionReviews.length > 0 && (
+                        <div className="space-y-1">
+                          {rev.subQuestionReviews.map((sq, sqIdx) => (
+                            <p key={sq.id} className="text-[11px] text-slate-600 dark:text-slate-400">
+                              <span className="font-semibold">
+                                #{sqIdx + 1} ({sq.marksAwarded}/{sq.maxMarks}):
+                              </span>{' '}
+                              {sq.studentAnswer ?? '—'} · Key: {sq.correctAnswer ?? '—'}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                       {rev.options && rev.options.length > 0 && (
                         <p className="text-[11px] text-slate-500">
                           Picked:{' '}
@@ -697,6 +709,11 @@ export const FacultyInspectModal: React.FC<FacultyInspectModalProps> = ({
                           {rev.correctOptionIndex !== undefined
                             ? rev.options[rev.correctOptionIndex]
                             : '—'}
+                        </p>
+                      )}
+                      {rev.submittedText !== undefined && (
+                        <p className="line-clamp-3 whitespace-pre-wrap rounded bg-slate-50 p-2 text-[11px] text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+                          {rev.submittedText || '(empty writing response)'}
                         </p>
                       )}
                     </div>

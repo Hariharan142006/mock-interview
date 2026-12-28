@@ -102,6 +102,16 @@ export default function StudentProfilePage() {
                 <p className="text-zinc-400">Year</p>
                 <p className="mt-0.5 font-semibold text-zinc-900 dark:text-white">Year {year}</p>
               </div>
+              <div className="col-span-2 pt-1">
+                <p className="text-zinc-400">Batch Allocation</p>
+                <div className="mt-1">
+                  {user?.batchId ? (
+                    <Badge tone="success">Enrolled in Batch</Badge>
+                  ) : (
+                    <Badge tone="warning">Unassigned — ask Admin/Faculty to assign a batch</Badge>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div>

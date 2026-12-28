@@ -20,6 +20,10 @@ export default function FacultyAssignmentsPage() {
   const [batchId, setBatchId] = useState('');
   const [mode, setMode] = useState<AssignmentMode>(AssignmentMode.SINGLE);
   const [roundType, setRoundType] = useState<RoundType>(RoundType.APTITUDE);
+  const [selectedRounds, setSelectedRounds] = useState<RoundType[]>([
+    RoundType.APTITUDE,
+    RoundType.TECHNICAL,
+  ]);
   const [startWindow, setStartWindow] = useState('');
   const [endWindow, setEndWindow] = useState('');
   const [attemptLimit, setAttemptLimit] = useState('1');
@@ -49,13 +53,24 @@ export default function FacultyAssignmentsPage() {
     loadData();
   }, []);
 
+  const toggleRound = (rt: RoundType) => {
+    setSelectedRounds((prev) =>
+      prev.includes(rt) ? prev.filter((r) => r !== rt) : [...prev, rt]
+    );
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === AssignmentMode.MULTI_ROUND && selectedRounds.length === 0) {
+      pushToast('Select at least one round for a Multi-Round assessment', 'error');
+      return;
+    }
     try {
       await assignmentService.createFacultyAssignment({
         title,
         mode,
         roundType: mode === AssignmentMode.SINGLE ? roundType : undefined,
+        rounds: mode === AssignmentMode.MULTI_ROUND ? selectedRounds : undefined,
         batchId,
         startWindow: new Date(startWindow).toISOString(),
         endWindow: new Date(endWindow).toISOString(),
@@ -163,6 +178,7 @@ export default function FacultyAssignmentsPage() {
                 onChange={(e) => setMode(e.target.value as AssignmentMode)}
               >
                 <option value={AssignmentMode.SINGLE}>Single Round</option>
+                <option value={AssignmentMode.MULTI_ROUND}>Multi-Round (Custom)</option>
                 <option value={AssignmentMode.FULL_MOCK}>Full Mock (All 6)</option>
               </Select>
             </FormField>
@@ -185,6 +201,39 @@ export default function FacultyAssignmentsPage() {
               </FormField>
             )}
           </div>
+
+          {mode === AssignmentMode.MULTI_ROUND && (
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Select Assessment Rounds ({selectedRounds.length} selected)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  RoundType.COMMUNICATION,
+                  RoundType.TECHNICAL,
+                  RoundType.DEBUGGING,
+                  RoundType.AI_CODING,
+                  RoundType.APTITUDE,
+                ].map((rt) => {
+                  const active = selectedRounds.includes(rt);
+                  return (
+                    <button
+                      key={rt}
+                      type="button"
+                      onClick={() => toggleRound(rt)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-300'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      R{rt} · {ROUND_LABELS[rt]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <FormField label="Start Window" htmlFor="asg-start" required>

@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import dynamic from 'next/dynamic';
 import { useTheme } from 'next-themes';
 import {
@@ -21,10 +28,12 @@ import {
 import {
   CodeExecutionResultDTO,
   ProgrammingLanguage,
+  RoundType,
   SanitizedQuestionDTO,
 } from '@mock/types';
 import { Badge, Button, Card, Select, Skeleton, useToast } from '@mock/ui';
 import { cn } from '@mock/utils';
+import { aiCodingService } from '@/services/aiCoding.service';
 import { attemptService } from '@/services/attempt.service';
 import { browserCompiler } from '@/services/browserCompiler';
 import { ensureLocalMonacoLoader } from '@/lib/monacoLoader';
@@ -79,9 +88,14 @@ const LANG_DISPLAY: Record<ProgrammingLanguage, string> = {
   [ProgrammingLanguage.CSHARP]: 'C# (.NET)',
 };
 
+export interface MonacoCodeWorkspaceHandle {
+  submitCode: () => Promise<CodeExecutionResultDTO | null>;
+}
+
 export interface MonacoCodeWorkspaceProps {
   attemptId: string;
   question: SanitizedQuestionDTO;
+  roundType?: RoundType;
   initialLanguage?: ProgrammingLanguage;
   initialCode?: string;
   lockLanguage?: boolean;
@@ -91,17 +105,24 @@ export interface MonacoCodeWorkspaceProps {
   onExecutionComplete?: (result: CodeExecutionResultDTO, isSubmit: boolean) => void;
 }
 
-export const MonacoCodeWorkspace: React.FC<MonacoCodeWorkspaceProps> = ({
-  attemptId,
-  question,
-  initialLanguage,
-  initialCode,
-  lockLanguage = false,
-  variant = 'card',
-  borderless = false,
-  onCodeChange,
-  onExecutionComplete,
-}) => {
+export const MonacoCodeWorkspace = forwardRef<
+  MonacoCodeWorkspaceHandle,
+  MonacoCodeWorkspaceProps
+>(function MonacoCodeWorkspace(
+  {
+    attemptId,
+    question,
+    roundType,
+    initialLanguage,
+    initialCode,
+    lockLanguage = false,
+    variant = 'card',
+    borderless = false,
+    onCodeChange,
+    onExecutionComplete,
+  },
+  ref
+) {
   const { resolvedTheme } = useTheme();
   const { pushToast } = useToast();
 
@@ -199,6 +220,21 @@ export const MonacoCodeWorkspace: React.FC<MonacoCodeWorkspaceProps> = ({
           setSelectedResultCaseIdx(0);
           setConsoleTab('result');
           onExecutionComplete?.(pyRes, false);
+          if (roundType === RoundType.AI_CODING) {
+            aiCodingService
+              .logEvent(attemptId, {
+                questionId: question.id,
+                type: 'RUN',
+                codeSnapshot: code,
+                language,
+                content: pyRes.compileError
+                  ? 'Sample Run Compile Error'
+                  : `Browser Sample Run: ${pyRes.passedCount}/${pyRes.totalCount} passed`,
+                passedCount: pyRes.passedCount,
+                totalCount: pyRes.totalCount,
+              })
+              .catch(() => undefined);
+          }
           return;
         } catch {
           setPyodideState('error');
@@ -223,7 +259,7 @@ export const MonacoCodeWorkspace: React.FC<MonacoCodeWorkspaceProps> = ({
     }
   };
 
-  const handleSubmitCode = async () => {
+  const handleSubmitCode = useCallback(async (): Promise<CodeExecutionResultDTO | null> => {
     setSubmitting(true);
     setConsoleOpen(true);
     try {
@@ -241,12 +277,22 @@ export const MonacoCodeWorkspace: React.FC<MonacoCodeWorkspaceProps> = ({
         `Passed ${res.passedCount}/${res.totalCount} test cases (Score: ${res.scoreAwarded})`,
         res.passedCount === res.totalCount ? 'success' : 'info'
       );
+      return res;
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Submission failed', 'error');
+      return null;
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [attemptId, question.id, language, code, onExecutionComplete, pushToast]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      submitCode: handleSubmitCode,
+    }),
+    [handleSubmitCode]
+  );
 
   const isSplit = variant === 'split';
   const activeResultCase =
@@ -675,4 +721,4 @@ export const MonacoCodeWorkspace: React.FC<MonacoCodeWorkspaceProps> = ({
       </div>
     </Card>
   );
-};
+});

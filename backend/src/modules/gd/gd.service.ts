@@ -590,6 +590,67 @@ export const gdService = {
     return created;
   },
 
+  async syncExpiredPhase(session: GDSession): Promise<GDSession> {
+    if (!session.phaseEndsAt) return session;
+    const nowMs = Date.now();
+    let current = session;
+    let changed = false;
+
+    for (let step = 0; step < 3; step++) {
+      if (!current.phaseEndsAt || current.phaseEndsAt.getTime() > nowMs) break;
+      const endedAt = current.phaseEndsAt.getTime();
+      let nextStatus: GDSessionStatus | null = null;
+      let nextEndsAt: Date | null = null;
+
+      if (current.status === GDSessionStatus.PREP) {
+        nextStatus = GDSessionStatus.DISCUSSION;
+        nextEndsAt = new Date(endedAt + current.discussSeconds * 1000);
+      } else if (current.status === GDSessionStatus.DISCUSSION) {
+        if (current.peerFeedbackEnabled) {
+          nextStatus = GDSessionStatus.PEER_FEEDBACK;
+          nextEndsAt = new Date(endedAt + 180 * 1000);
+        } else {
+          nextStatus = GDSessionStatus.COMPLETED;
+          nextEndsAt = null;
+        }
+      } else if (current.status === GDSessionStatus.PEER_FEEDBACK) {
+        nextStatus = GDSessionStatus.COMPLETED;
+        nextEndsAt = null;
+      }
+
+      if (!nextStatus) break;
+      current = await prisma.gDSession.update({
+        where: { id: current.id },
+        data: { status: nextStatus, phaseEndsAt: nextEndsAt },
+      });
+      changed = true;
+    }
+
+    if (changed) {
+      const dto = await mapSessionDTO(current, false);
+      getSocketServer()?.to(`gd:${current.id}`).emit('gd:phase-changed', dto);
+    }
+    return current;
+  },
+
+  async sweepExpiredPhases(): Promise<number> {
+    const expired = await prisma.gDSession.findMany({
+      where: {
+        status: {
+          in: [GDSessionStatus.PREP, GDSessionStatus.DISCUSSION, GDSessionStatus.PEER_FEEDBACK],
+        },
+        phaseEndsAt: { lte: new Date() },
+      },
+      take: 100,
+    });
+    let transitioned = 0;
+    for (const s of expired) {
+      const updated = await this.syncExpiredPhase(s);
+      if (updated.status !== s.status) transitioned++;
+    }
+    return transitioned;
+  },
+
   async listSessions(
     filterInput: { facultyId?: string; studentId?: string },
     includePrivate = false
@@ -606,7 +667,8 @@ export const gdService = {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
-    return Promise.all(docs.map((d) => mapSessionDTO(d, includePrivate)));
+    const synced = await Promise.all(docs.map((d) => this.syncExpiredPhase(d)));
+    return Promise.all(synced.map((d) => mapSessionDTO(d, includePrivate)));
   },
 
   async getSession(
@@ -617,8 +679,9 @@ export const gdService = {
     if (!isValidObjectId(sessionId)) {
       throw new AppError('GD session not found', 404, 'GD_NOT_FOUND');
     }
-    const doc = await prisma.gDSession.findUnique({ where: { id: sessionId } });
+    let doc = await prisma.gDSession.findUnique({ where: { id: sessionId } });
     if (!doc) throw new AppError('GD session not found', 404, 'GD_NOT_FOUND');
+    doc = await this.syncExpiredPhase(doc);
 
     if (actor && actor.role !== UserRole.SUPER_ADMIN) {
       if (actor.role === UserRole.STUDENT) {
@@ -692,6 +755,18 @@ export const gdService = {
     }
     if (session.status === GDSessionStatus.COMPLETED) {
       throw new AppError('This GD session has already completed', 400, 'GD_SESSION_COMPLETED');
+    }
+
+    const student = await prisma.user.findUnique({
+      where: { id: studentId },
+      select: { batchId: true },
+    });
+    if (session.batchId && student?.batchId !== session.batchId) {
+      throw new AppError(
+        'This GD session belongs to a different batch',
+        403,
+        'GD_BATCH_MISMATCH'
+      );
     }
 
     const limit = session.maxParticipants ?? 8;

@@ -9,8 +9,10 @@ export const aiPromptSchema = z.object({
 
 export const aiEventSchema = z.object({
   questionId: z.string().min(1),
-  type: z.enum(['CODE_ACCEPT', 'CODE_EDIT']),
+  type: z.enum(['CODE_ACCEPT', 'CODE_EDIT', 'RUN']),
   codeSnapshot: z.string(),
   language: z.string().optional(),
   content: z.string().optional(),
+  passedCount: z.number().int().min(0).optional(),
+  totalCount: z.number().int().min(0).optional(),
 });

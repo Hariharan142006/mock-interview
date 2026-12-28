@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Lightbulb } from 'lucide-react';
 import {
@@ -11,10 +11,14 @@ import {
 } from '@mock/types';
 import { Badge, Button, ExamWorkspaceSkeleton, useToast } from '@mock/ui';
 import { PromptImagePreview } from '@/components/molecules/PromptImagePreview';
-import { MonacoCodeWorkspace } from '@/components/organisms/coding/MonacoCodeWorkspace';
+import {
+  MonacoCodeWorkspace,
+  MonacoCodeWorkspaceHandle,
+} from '@/components/organisms/coding/MonacoCodeWorkspace';
 import { isAttemptAnswerCompleted } from '@/components/organisms/exam/QuestionPalette';
 import { UnstopExamShell } from '@/components/templates/UnstopExamShell';
 import { useAutosave } from '@/hooks/useAutosave';
+import { useQuestionTimer } from '@/hooks/useQuestionTimer';
 import { useServerTimer } from '@/hooks/useServerTimer';
 import { useSubmittedQuestions } from '@/hooks/useSubmittedQuestions';
 import { attemptService } from '@/services/attempt.service';
@@ -32,7 +36,10 @@ export default function Round4DebuggingPage() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingCurrent, setSubmittingCurrent] = useState(false);
   const [unlockingHint, setUnlockingHint] = useState(false);
+  const codeWorkspaceRef = useRef<MonacoCodeWorkspaceHandle | null>(null);
+  const dirtyCodeQIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     attemptService
@@ -64,6 +71,8 @@ export default function Round4DebuggingPage() {
     attempt?.id,
     initialSubmittedIndices
   );
+
+  useQuestionTimer(Boolean(attempt), currentIdx, setAnswers);
 
   const { saving, lastSavedAt, saveError, flushSave } = useAutosave(
     attempt?.id,
@@ -153,8 +162,20 @@ export default function Round4DebuggingPage() {
     }
   };
 
-  const handleSubmitCurrent = () => {
-    if (!isAttemptAnswerCompleted(currentAnswer)) return;
+  const handleSubmitCurrent = async () => {
+    if (!currentQuestion || !isAttemptAnswerCompleted(currentAnswer)) return;
+    const needsServerSubmit =
+      !submittedIndices.has(currentIdx) ||
+      dirtyCodeQIdsRef.current.has(currentQuestion.id);
+    if (needsServerSubmit && codeWorkspaceRef.current) {
+      setSubmittingCurrent(true);
+      try {
+        const res = await codeWorkspaceRef.current.submitCode();
+        if (!res) return;
+      } finally {
+        setSubmittingCurrent(false);
+      }
+    }
     markSubmitted(currentIdx);
     flushSave().catch(() => undefined);
     if (currentIdx < total - 1) {
@@ -284,9 +305,11 @@ export default function Round4DebuggingPage() {
 
   const rightContent = currentQuestion ? (
     <MonacoCodeWorkspace
+      ref={codeWorkspaceRef}
       key={currentQuestion.id}
       attemptId={attempt.id}
       question={currentQuestion}
+      roundType={attempt.roundType}
       variant="split"
       borderless
       initialCode={
@@ -297,6 +320,7 @@ export default function Round4DebuggingPage() {
       initialLanguage={currentQuestion.language as ProgrammingLanguage | undefined}
       lockLanguage={Boolean(currentQuestion.language)}
       onCodeChange={(code) => {
+        dirtyCodeQIdsRef.current.add(currentQuestion.id);
         setAnswers((prev) =>
           prev.map((a, idx) =>
             idx === currentIdx ? { ...a, textAnswer: code, visited: true } : a
@@ -304,7 +328,10 @@ export default function Round4DebuggingPage() {
         );
       }}
       onExecutionComplete={(_res, isSubmit) => {
-        if (isSubmit) markSubmitted(currentIdx);
+        if (isSubmit) {
+          dirtyCodeQIdsRef.current.delete(currentQuestion.id);
+          markSubmitted(currentIdx);
+        }
       }}
     />
   ) : null;
@@ -329,6 +356,7 @@ export default function Round4DebuggingPage() {
       onPrevious={() => selectTask(currentIdx - 1)}
       onSkip={handleSkip}
       onSubmitCurrent={handleSubmitCurrent}
+      submittingCurrent={submittingCurrent}
       onFinishRound={handleSubmit}
       submittingRound={submitting}
       backLabel={backLabel}

@@ -226,7 +226,7 @@ describe('Phase 8: Full Mock Flow, Proctoring, Leaderboards, Analytics & PDF/Exc
     expect(mockDone.body.data.finalWeightedScore).toBe(100);
     expect(mockDone.body.data.readinessRating).toBe('Placement Ready');
 
-    // Faculty overrides score while preserving originalScore
+    // Faculty overrides score while preserving originalScore AND syncing MockSession.finalWeightedScore
     const overrideRes = await request(app)
       .patch(`/api/v1/evaluations/attempts/${firstAttemptId}/override`)
       .set('Authorization', `Bearer ${facultyToken}`)
@@ -234,6 +234,31 @@ describe('Phase 8: Full Mock Flow, Proctoring, Leaderboards, Analytics & PDF/Exc
     expect(overrideRes.status).toBe(200);
     expect(overrideRes.body.data.originalScore).toBe(10);
     expect(overrideRes.body.data.overriddenScore).toBe(9);
+
+    const syncedMockRes = await request(app)
+      .get(`/api/v1/attempts/mock-sessions/${mockSessionId}`)
+      .set('Authorization', `Bearer ${student1Token}`);
+    expect(syncedMockRes.status).toBe(200);
+    expect(syncedMockRes.body.data.finalWeightedScore).toBe(90);
+
+    // Unassigned student must receive empty scoped leaderboard (no cross-college leak)
+    const pwHash = await bcrypt.hash('TestPass123!', 10);
+    await prisma.user.create({
+      data: {
+        name: 'NoBatch Student',
+        email: 'nobatch@ao.edu',
+        passwordHash: pwHash,
+        role: UserRole.STUDENT,
+      },
+    });
+    const noBatchLog = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'nobatch@ao.edu', password: 'TestPass123!', portal: PortalType.CANDIDATE });
+    const emptyLbRes = await request(app)
+      .get('/api/v1/analytics/leaderboard?scope=batch')
+      .set('Authorization', `Bearer ${noBatchLog.body.data.tokens.accessToken}`);
+    expect(emptyLbRes.status).toBe(200);
+    expect(emptyLbRes.body.data).toEqual([]);
 
     // Student dashboard + leaderboard
     const dashRes = await request(app)

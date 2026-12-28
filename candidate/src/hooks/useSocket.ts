@@ -30,10 +30,18 @@ export function useSocket(
       }
     };
 
+    const handleConnectError = () => {
+      const latestToken = getStoredTokens().accessToken;
+      if (latestToken) {
+        socket.auth = { token: latestToken };
+      }
+    };
+
     if (socket.connected) {
       joinRoom();
     }
     socket.on('connect', joinRoom);
+    socket.on('connect_error', handleConnectError);
 
     const entries = Object.entries(listenersRef.current ?? {});
     entries.forEach(([eventName, handler]) => {
@@ -41,6 +49,8 @@ export function useSocket(
     });
 
     return () => {
+      socket.off('connect', joinRoom);
+      socket.off('connect_error', handleConnectError);
       if (roomEvent?.roomId) {
         socket.emit(roomEvent.leaveEvent, roomEvent.roomId);
       }

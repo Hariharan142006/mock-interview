@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Mic, Radio, Square, UploadCloud } from 'lucide-react';
 import { SanitizedQuestionDTO } from '@mock/types';
 import { Badge, Button, Card, useToast } from '@mock/ui';
@@ -28,6 +28,10 @@ export const SpeakingRecorder: React.FC<{
 
   const [prepRemaining, setPrepRemaining] = useState(question.prepSeconds ?? 15);
   const [uploading, setUploading] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const lastUploadedBlobRef = useRef<Blob | null>(null);
+  const onUploadedRef = useRef(onUploaded);
+  onUploadedRef.current = onUploaded;
 
   useEffect(() => {
     setPrepRemaining(question.prepSeconds ?? 15);
@@ -39,18 +43,34 @@ export const SpeakingRecorder: React.FC<{
     return () => clearInterval(t);
   }, [prepRemaining, recording]);
 
-  const handleUpload = async () => {
+  const uploadRecordingBlob = useCallback(
+    async (blob: Blob) => {
+      setUploading(true);
+      setUploadFailed(false);
+      try {
+        const asset = await attemptService.uploadSpeakingAudio(blob);
+        lastUploadedBlobRef.current = blob;
+        onUploadedRef.current(asset.id);
+        pushToast('Speaking recording saved to faculty evaluation queue', 'success');
+      } catch (err) {
+        setUploadFailed(true);
+        pushToast(err instanceof Error ? err.message : 'Upload failed — click Retry Upload', 'error');
+      } finally {
+        setUploading(false);
+      }
+    },
+    [pushToast]
+  );
+
+  // Automatically upload each newly stopped recording so audio is never lost if timer expires
+  useEffect(() => {
+    if (!audioBlob || recording || audioBlob === lastUploadedBlobRef.current) return;
+    void uploadRecordingBlob(audioBlob);
+  }, [audioBlob, recording, uploadRecordingBlob]);
+
+  const handleUpload = () => {
     if (!audioBlob) return;
-    setUploading(true);
-    try {
-      const asset = await attemptService.uploadSpeakingAudio(audioBlob);
-      onUploaded(asset.id);
-      pushToast('Speaking recording uploaded to faculty evaluation queue', 'success');
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Upload failed', 'error');
-    } finally {
-      setUploading(false);
-    }
+    void uploadRecordingBlob(audioBlob);
   };
 
   const promptCard = (
@@ -71,9 +91,8 @@ export const SpeakingRecorder: React.FC<{
       <PromptImagePreview assetId={question.imageAssetId} alt={question.title} />
 
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 text-xs leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
-        Speak clearly into your microphone. Once finished, preview your response and click{' '}
-        <strong className="text-zinc-900 dark:text-zinc-200">Save Recording to Queue</strong> so
-        your faculty evaluator can review fluency, pronunciation, vocabulary, and relevance.
+        Speak clearly into your microphone. Your recording is automatically saved to the faculty
+        evaluation queue as soon as you stop recording.
       </div>
     </Card>
   );
@@ -139,7 +158,7 @@ export const SpeakingRecorder: React.FC<{
               </Button>
             )}
 
-            {audioBlob && !recording && (
+            {audioBlob && !recording && (uploading || uploadFailed || !savedAudioAssetId) && (
               <Button
                 type="button"
                 variant="secondary"
@@ -147,7 +166,7 @@ export const SpeakingRecorder: React.FC<{
                 onClick={handleUpload}
               >
                 <UploadCloud className="h-4 w-4" />
-                {savedAudioAssetId ? 'Re-upload Saved Recording' : 'Save Recording to Queue'}
+                {uploading ? 'Saving Recording...' : uploadFailed ? 'Retry Upload' : 'Save Recording to Queue'}
               </Button>
             )}
           </div>

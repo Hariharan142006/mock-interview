@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -21,11 +21,10 @@ import {
   LogOut,
   Menu,
   X,
-  Search,
   ChevronRight,
   ClipboardCheck,
 } from 'lucide-react';
-import { Badge, Button, CommandItem, CommandPaletteModal, Skeleton, ThemeToggle } from '@mock/ui';
+import { Badge, Button, Skeleton, ThemeToggle } from '@mock/ui';
 import { cn } from '@mock/utils';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 
@@ -62,18 +61,6 @@ export const AdminSidebarLayout: React.FC<{
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const groupedNav = useMemo(() => {
     const groups = new Map<string, AdminNavItem[]>();
@@ -84,18 +71,6 @@ export const AdminSidebarLayout: React.FC<{
     }
     return Array.from(groups.entries());
   }, []);
-
-  const commandItems: CommandItem[] = useMemo(
-    () =>
-      ADMIN_NAV.map((item) => ({
-        id: item.href,
-        label: item.label,
-        section: item.section,
-        icon: item.icon,
-        onSelect: () => router.push(item.href),
-      })),
-    [router]
-  );
 
   const handleLogout = async () => {
     await logout();
@@ -194,56 +169,10 @@ export const AdminSidebarLayout: React.FC<{
             </div>
           ))}
         </nav>
-
-        <div className="border-t border-zinc-200/80 p-3.5 dark:border-zinc-800/80">
-          {authLoading && !user ? (
-            <div
-              aria-hidden="true"
-              className="mb-3 flex items-center gap-2.5 rounded-xl border border-zinc-200/70 bg-zinc-50/80 p-2.5 dark:border-zinc-800/80 dark:bg-zinc-900/70"
-            >
-              <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex items-center justify-between gap-1">
-                  <Skeleton variant="text" className="h-3 w-20" />
-                  <Skeleton className="h-4 w-12 rounded-full" />
-                </div>
-                <Skeleton variant="text" className="h-2.5 w-28" />
-              </div>
-            </div>
-          ) : (
-            user && (
-              <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-zinc-200/70 bg-zinc-50/80 p-2.5 dark:border-zinc-800/80 dark:bg-zinc-900/70">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-xs font-bold text-white">
-                  {initials}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                      {user.name}
-                    </p>
-                    <Badge tone="success">ADMIN</Badge>
-                  </div>
-                  <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {user.email}
-                  </p>
-                </div>
-              </div>
-            )
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleLogout}
-            className="w-full justify-start text-zinc-600 dark:text-zinc-400"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign Out
-          </Button>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/80 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2.5 border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/80 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -268,32 +197,40 @@ export const AdminSidebarLayout: React.FC<{
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              suppressHydrationWarning
-              onClick={() => setPaletteOpen(true)}
-              className="hidden items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200 sm:inline-flex"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span>Quick jump...</span>
-              <kbd className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400">
-                Ctrl K
-              </kbd>
-            </button>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {authLoading && !user ? (
+              <Skeleton className="h-8 w-20 rounded-xl" />
+            ) : (
+              user && (
+                <div className="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-2 py-1 dark:border-zinc-800 dark:bg-zinc-900/75">
+                  <span className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-[10px] font-bold text-white sm:flex">
+                    {initials}
+                  </span>
+                  <span className="hidden max-w-[120px] truncate text-xs font-semibold text-zinc-900 dark:text-white md:inline">
+                    {user.name}
+                  </span>
+                  <Badge tone="success">
+                    {user.role === 'SUPER_ADMIN' ? 'ADMIN' : user.role}
+                  </Badge>
+                </div>
+              )
+            )}
             <ThemeToggle />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLogout}
+              aria-label="Sign Out"
+              className="h-8 border border-zinc-200/80 px-2.5 text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </Button>
           </div>
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 overflow-x-hidden p-4 lg:p-8">{children}</main>
       </div>
-
-      <CommandPaletteModal
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        items={commandItems}
-        placeholder="Jump to any admin console module..."
-      />
     </div>
   );
 };

@@ -6,17 +6,11 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Award,
-  Bot,
-  BrainCircuit,
-  Bug,
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
-  Code2,
-  Headphones,
   History,
   KeyRound,
-  Play,
   Sparkles,
   Trophy,
   UserCircle,
@@ -34,7 +28,6 @@ import {
 import {
   GDSessionDTO,
   ROUND_LABELS,
-  RoundType,
   StudentDashboardAnalyticsDTO,
   TestAssignmentDTO,
 } from '@mock/types';
@@ -43,26 +36,7 @@ import { PortalShellLayout } from '@/components/templates/PortalShellLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { analyticsService } from '@/services/analytics.service';
 import { assignmentService } from '@/services/assignment.service';
-import { attemptService } from '@/services/attempt.service';
 import { gdService } from '@/services/gd.service';
-
-const ROUND_ICONS: Record<number, React.ReactNode> = {
-  1: <Headphones className="h-4 w-4" />,
-  2: <Video className="h-4 w-4" />,
-  3: <Code2 className="h-4 w-4" />,
-  4: <Bug className="h-4 w-4" />,
-  5: <Bot className="h-4 w-4" />,
-  6: <BrainCircuit className="h-4 w-4" />,
-};
-
-const ROUND_MODE_HINT: Record<number, string> = {
-  1: 'LSRW · Auto + Faculty',
-  2: 'LiveKit · 4–8 Students',
-  3: 'MCQ + Docker Sandbox',
-  4: 'Bug Patch + Diff',
-  5: 'AI Copilot + Audit',
-  6: 'Quant · Logical · Verbal',
-};
 
 export default function StudentDashboardPage() {
   const { user } = useAuth();
@@ -73,7 +47,6 @@ export default function StudentDashboardPage() {
   const [gdSessions, setGdSessions] = useState<GDSessionDTO[]>([]);
   const [dashStats, setDashStats] = useState<StudentDashboardAnalyticsDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [startingMock, setStartingMock] = useState(false);
   const [gdCodeInput, setGdCodeInput] = useState('');
   const [joiningGd, setJoiningGd] = useState(false);
 
@@ -90,26 +63,6 @@ export default function StudentDashboardPage() {
       })
       .finally(() => setLoading(false));
   }, []);
-
-  const handlePracticeRound = async (roundType: RoundType) => {
-    try {
-      const attempt = await attemptService.start({ roundType });
-      router.push(`/student/exam/round${roundType}/${attempt.id}`);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Unable to start round', 'error');
-    }
-  };
-
-  const handleStartFullMock = async () => {
-    setStartingMock(true);
-    try {
-      const session = await attemptService.startMockSession();
-      router.push(`/student/mock/${session.id}`);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Unable to start Full Mock', 'error');
-      setStartingMock(false);
-    }
-  };
 
   const handleJoinGdByCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,17 +160,19 @@ export default function StudentDashboardPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <Button size="lg" loading={startingMock} onClick={handleStartFullMock}>
-                <Play className="h-4 w-4" />
-                Start Full Mock Interview
-              </Button>
               <Link href="/student/assessments">
+                <Button size="lg">
+                  <ClipboardCheck className="h-4 w-4" />
+                  Open Assessments
+                </Button>
+              </Link>
+              <Link href="/student/history">
                 <Button
                   size="lg"
                   variant="ghost"
                   className="border border-zinc-700 bg-zinc-900/90 text-white hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
                 >
-                  All Assessments
+                  Attempt History
                 </Button>
               </Link>
             </div>
@@ -513,61 +468,6 @@ export default function StudentDashboardPage() {
           )}
         </Card>
 
-        {/* 6-Round Practice Matrix */}
-        <Card>
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold tracking-tight text-zinc-950 dark:text-white">
-                Practice Individual Rounds
-              </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Launch any self-paced round immediately or view scheduled GD sessions
-              </p>
-            </div>
-          </div>
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {(Object.values(RoundType).filter((v) => typeof v === 'number') as RoundType[]).map(
-              (round) => {
-                const isSolo = round !== RoundType.GROUP_DISCUSSION;
-                return (
-                  <div
-                    key={round}
-                    className="group flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 transition-all hover:border-blue-400/70 hover:bg-white dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-blue-500/50 dark:hover:bg-zinc-900/90"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-200/70 text-zinc-800 transition-colors group-hover:bg-blue-600 group-hover:text-white dark:bg-zinc-800 dark:text-zinc-200">
-                          {ROUND_ICONS[round]}
-                        </span>
-                        <div>
-                          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                            Round {round}
-                          </p>
-                          <p className="text-sm font-bold text-zinc-950 dark:text-white">
-                            {ROUND_LABELS[round]}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-zinc-200/60 pt-3 dark:border-zinc-800/80">
-                      <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {ROUND_MODE_HINT[round]}
-                      </span>
-                      {isSolo ? (
-                        <Button size="sm" variant="outline" onClick={() => handlePracticeRound(round)}>
-                          Practice
-                        </Button>
-                      ) : (
-                        <Badge tone="info">Live Slot</Badge>
-                      )}
-                    </div>
-                  </div>
-                );
-              }
-            )}
-          </div>
-        </Card>
       </div>
       )}
     </PortalShellLayout>

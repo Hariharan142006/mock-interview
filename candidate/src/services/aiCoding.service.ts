@@ -21,10 +21,12 @@ export const aiCodingService = {
     attemptId: string,
     payload: {
       questionId: string;
-      type: 'CODE_ACCEPT' | 'CODE_EDIT';
+      type: 'CODE_ACCEPT' | 'CODE_EDIT' | 'RUN';
       codeSnapshot: string;
       language?: string;
       content?: string;
+      passedCount?: number;
+      totalCount?: number;
     }
   ): Promise<AISessionLogDTO> {
     const res = await apiRequest<AISessionLogDTO>(`/ai-coding/${attemptId}/event`, {

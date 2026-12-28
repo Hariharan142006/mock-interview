@@ -243,7 +243,10 @@ export default function AttemptResultPage() {
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    {rev.isCorrect ? (
+                    {rev.evaluationStatus &&
+                    rev.evaluationStatus !== EvaluationStatus.COMPLETED ? (
+                      <Clock className="h-4 w-4 text-amber-500" />
+                    ) : rev.isCorrect ? (
                       <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                     ) : (
                       <XCircle className="h-4 w-4 text-rose-500" />
@@ -253,16 +256,55 @@ export default function AttemptResultPage() {
                     </span>
                     {rev.section && <Badge tone="neutral">{rev.section}</Badge>}
                   </div>
-                  <Badge
-                    tone={
-                      rev.marksAwarded > 0 ? 'success' : rev.marksAwarded < 0 ? 'danger' : 'neutral'
-                    }
-                  >
-                    {rev.marksAwarded > 0 ? `+${rev.marksAwarded}` : rev.marksAwarded}
-                  </Badge>
+                  {rev.evaluationStatus &&
+                  rev.evaluationStatus !== EvaluationStatus.COMPLETED ? (
+                    <Badge tone="warning">Pending Evaluation</Badge>
+                  ) : (
+                    <Badge
+                      tone={
+                        rev.marksAwarded > 0 ? 'success' : rev.marksAwarded < 0 ? 'danger' : 'neutral'
+                      }
+                    >
+                      {rev.marksAwarded > 0 ? `+${rev.marksAwarded}` : rev.marksAwarded}
+                    </Badge>
+                  )}
                 </div>
 
                 <p className="text-sm text-zinc-600 dark:text-zinc-300">{rev.prompt}</p>
+                {rev.subQuestionReviews && rev.subQuestionReviews.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {rev.subQuestionReviews.map((sq, sqIdx) => (
+                      <div
+                        key={sq.id}
+                        className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/60"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                            Sub-Q{sqIdx + 1}: {sq.prompt}
+                          </span>
+                          <Badge tone={sq.isCorrect ? 'success' : 'danger'} className="font-mono">
+                            {sq.marksAwarded}/{sq.maxMarks}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+                          Your answer:{' '}
+                          <span className="font-semibold">
+                            {sq.studentAnswer ?? 'Not answered'}
+                          </span>{' '}
+                          · Correct:{' '}
+                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            {sq.correctAnswer ?? '—'}
+                          </span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {rev.submittedText !== undefined && (
+                  <p className="mt-2 whitespace-pre-wrap rounded-lg bg-zinc-50 p-2.5 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+                    {rev.submittedText || '(no written response submitted)'}
+                  </p>
+                )}
                 {rev.options && (
                   <div className="mt-2 grid gap-1 text-xs">
                     <p>

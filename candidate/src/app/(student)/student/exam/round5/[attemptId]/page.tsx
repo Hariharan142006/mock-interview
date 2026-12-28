@@ -11,10 +11,14 @@ import {
 } from '@mock/types';
 import { Badge, Button, ExamWorkspaceSkeleton, useToast } from '@mock/ui';
 import { AIChatAssistantPanel } from '@/components/organisms/coding/AIChatAssistantPanel';
-import { MonacoCodeWorkspace } from '@/components/organisms/coding/MonacoCodeWorkspace';
+import {
+  MonacoCodeWorkspace,
+  MonacoCodeWorkspaceHandle,
+} from '@/components/organisms/coding/MonacoCodeWorkspace';
 import { isAttemptAnswerCompleted } from '@/components/organisms/exam/QuestionPalette';
 import { UnstopExamShell } from '@/components/templates/UnstopExamShell';
 import { useAutosave } from '@/hooks/useAutosave';
+import { useQuestionTimer } from '@/hooks/useQuestionTimer';
 import { useServerTimer } from '@/hooks/useServerTimer';
 import { useSubmittedQuestions } from '@/hooks/useSubmittedQuestions';
 import { aiCodingService } from '@/services/aiCoding.service';
@@ -33,8 +37,11 @@ export default function Round5AIAssistedCodingPage() {
   const [specExpanded, setSpecExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingCurrent, setSubmittingCurrent] = useState(false);
 
   const editTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const codeWorkspaceRef = useRef<MonacoCodeWorkspaceHandle | null>(null);
+  const codeDirtyRef = useRef(false);
 
   useEffect(() => {
     attemptService
@@ -66,6 +73,8 @@ export default function Round5AIAssistedCodingPage() {
     attempt?.id,
     initialSubmittedIndices
   );
+
+  useQuestionTimer(Boolean(attempt), 0, setAnswers);
 
   const { saving, lastSavedAt, saveError, flushSave } = useAutosave(
     attempt?.id,
@@ -123,6 +132,7 @@ export default function Round5AIAssistedCodingPage() {
   };
 
   const handleCodeChange = (nextCode: string, nextLang: ProgrammingLanguage) => {
+    codeDirtyRef.current = true;
     setEditorCode(nextCode);
     setEditorLang(nextLang);
     setAnswers((prev) =>
@@ -144,8 +154,17 @@ export default function Round5AIAssistedCodingPage() {
     }, 2000);
   };
 
-  const handleSubmitCurrent = () => {
+  const handleSubmitCurrent = async () => {
     if (!isAttemptAnswerCompleted(currentAnswer)) return;
+    if ((!submittedIndices.has(0) || codeDirtyRef.current) && codeWorkspaceRef.current) {
+      setSubmittingCurrent(true);
+      try {
+        const res = await codeWorkspaceRef.current.submitCode();
+        if (!res) return;
+      } finally {
+        setSubmittingCurrent(false);
+      }
+    }
     markSubmitted(0);
     flushSave().catch(() => undefined);
     pushToast('Solution saved. Click Finish to view summary & submit Round 5.', 'success');
@@ -214,6 +233,7 @@ export default function Round5AIAssistedCodingPage() {
           currentCode={editorCode}
           language={editorLang}
           onApplyCode={(code) => {
+            codeDirtyRef.current = true;
             setEditorCode(code);
             setEditorVersion((v) => v + 1);
             setAnswers((prev) =>
@@ -229,16 +249,21 @@ export default function Round5AIAssistedCodingPage() {
 
   const rightContent = question ? (
     <MonacoCodeWorkspace
+      ref={codeWorkspaceRef}
       key={`${question.id}-${editorVersion}`}
       attemptId={attempt.id}
       question={question}
+      roundType={attempt.roundType}
       variant="split"
       borderless
       initialCode={editorCode}
       initialLanguage={editorLang}
       onCodeChange={handleCodeChange}
       onExecutionComplete={(_res, isSubmit) => {
-        if (isSubmit) markSubmitted(0);
+        if (isSubmit) {
+          codeDirtyRef.current = false;
+          markSubmitted(0);
+        }
       }}
     />
   ) : null;
@@ -263,6 +288,7 @@ export default function Round5AIAssistedCodingPage() {
       onPrevious={() => undefined}
       onSkip={() => undefined}
       onSubmitCurrent={handleSubmitCurrent}
+      submittingCurrent={submittingCurrent}
       onFinishRound={handleSubmit}
       submittingRound={submitting}
       backLabel={backLabel}

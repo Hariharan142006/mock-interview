@@ -3,6 +3,7 @@ import { AttemptStatus, EvaluationStatus, EvaluationTaskDTO } from '@mock/types'
 import { isValidObjectId, prisma } from '../../config/prisma';
 import { AppError } from '../../utils/AppError';
 import { toRubricDTO } from '../../utils/prisma-mappers';
+import { syncMockSessionOutcome } from '../attempts/mock-session-score.helper';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -295,6 +296,10 @@ export const evaluationsService = {
         ...(allCompleted ? { status: AttemptStatus.EVALUATED } : {}),
       },
     });
+
+    if (attempt.mockSessionId) {
+      await syncMockSessionOutcome(attempt.mockSessionId);
+    }
   },
 
   async overrideAttemptScore(
@@ -325,6 +330,10 @@ export const evaluationsService = {
         overriddenAt: new Date(),
       },
     });
+
+    if (updated.mockSessionId) {
+      await syncMockSessionOutcome(updated.mockSessionId);
+    }
 
     return {
       attemptId: updated.id,

@@ -285,12 +285,26 @@ export const assignmentsService = {
       }),
     ]);
 
+    const includesGd =
+      (doc.rounds && doc.rounds.includes(RoundType.GROUP_DISCUSSION)) ||
+      doc.roundType === RoundType.GROUP_DISCUSSION;
+
     const mockSessionIds = mockSessions.map((m) => m.id);
     const attempts = await prisma.roundAttempt.findMany({
       where: {
         OR: [
           { assignmentId: doc.id },
           ...(mockSessionIds.length > 0 ? [{ mockSessionId: { in: mockSessionIds } }] : []),
+          ...(includesGd
+            ? [
+                {
+                  batchId: batch.id,
+                  roundType: RoundType.GROUP_DISCUSSION,
+                  gdSessionId: { isSet: true },
+                  startedAt: { gte: doc.startWindow, lte: doc.endWindow },
+                },
+              ]
+            : []),
         ],
       },
       orderBy: { createdAt: 'desc' },

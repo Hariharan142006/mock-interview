@@ -50,6 +50,7 @@ export interface UnstopExamShellProps {
   onPrevious: () => void;
   onSkip: () => void;
   onSubmitCurrent: () => void;
+  submittingCurrent?: boolean;
   onFinishRound: () => void;
   submittingRound: boolean;
   backLabel: string;
@@ -84,6 +85,7 @@ export const UnstopExamShell: React.FC<UnstopExamShellProps> = ({
   onPrevious,
   onSkip,
   onSubmitCurrent,
+  submittingCurrent = false,
   onFinishRound,
   submittingRound,
   backLabel,
@@ -501,16 +503,16 @@ export const UnstopExamShell: React.FC<UnstopExamShellProps> = ({
 
           <button
             type="button"
-            disabled={!canSubmitCurrent}
+            disabled={!canSubmitCurrent || submittingCurrent}
             onClick={onSubmitCurrent}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-all',
-              canSubmitCurrent
+              canSubmitCurrent && !submittingCurrent
                 ? 'bg-[#0073E6] text-white shadow-sm hover:bg-[#005EB8]'
                 : 'cursor-not-allowed bg-zinc-200/90 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500'
             )}
           >
-            <span>Submit</span>
+            <span>{submittingCurrent ? 'Submitting...' : 'Submit'}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -596,6 +598,11 @@ export const UnstopExamShell: React.FC<UnstopExamShellProps> = ({
           </div>
 
           {guidelinesExtra}
+
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Note: Using <strong>{backLabel}</strong> saves your progress, but the server countdown
+            timer keeps running until the round is submitted or expires.
+          </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
             <div className="flex items-center gap-2">

@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { MockSessionDTO, ROUND_LABELS } from '@mock/types';
-import { Badge, Button, Card, Skeleton, useToast } from '@mock/ui';
+import { Badge, Button, Card, Modal, Skeleton, useToast } from '@mock/ui';
 import { cn } from '@mock/utils';
 import { PortalShellLayout } from '@/components/templates/PortalShellLayout';
 import { formatTimeLeftHms } from '@/components/organisms/exam/QuestionSummaryDrawer';
@@ -27,6 +27,7 @@ export default function FullMockSessionPage() {
 
   const [session, setSession] = useState<MockSessionDTO | null>(null);
   const [advancing, setAdvancing] = useState(false);
+  const [skipConfirmOpen, setSkipConfirmOpen] = useState(false);
 
   const loadSession = () => {
     attemptService
@@ -45,6 +46,7 @@ export default function FullMockSessionPage() {
     try {
       const updated = await attemptService.advanceMockSession(session.id, { skipBreak });
       setSession(updated);
+      setSkipConfirmOpen(false);
       const currentSummary = updated.roundSummaries[updated.currentRoundIndex];
       if (updated.status === 'IN_PROGRESS' && currentSummary?.attemptId) {
         router.push(`/student/exam/round${currentSummary.roundType}/${currentSummary.attemptId}`);
@@ -153,6 +155,22 @@ export default function FullMockSessionPage() {
                   {session.readinessRating}
                 </Badge>
               </div>
+            ) : currentRound?.status === 'IN_PROGRESS' && currentRound.attemptId ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={`/student/exam/round${currentRound.roundType}/${currentRound.attemptId}`}>
+                  <Button>
+                    <Play className="h-4 w-4" />
+                    Resume Round {currentRound.roundType}
+                  </Button>
+                </Link>
+                <Button
+                  variant="outline"
+                  className="border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                  onClick={() => setSkipConfirmOpen(true)}
+                >
+                  Skip &amp; Submit Round
+                </Button>
+              </div>
             ) : (
               <Button loading={advancing} onClick={() => void handleNext(isBreakActive)}>
                 <Play className="h-4 w-4" />
@@ -162,9 +180,7 @@ export default function FullMockSessionPage() {
                     : `Start Round ${currentRound?.roundType ?? ''}`
                   : session.currentRoundIndex >= session.roundOrder.length - 1
                     ? 'Finalize Full Mock Report'
-                    : currentRound?.status === 'IN_PROGRESS'
-                      ? 'Skip / Proceed Next'
-                      : 'Start Next Round'}
+                    : 'Start Next Round'}
               </Button>
             )}
           </div>
@@ -318,21 +334,61 @@ export default function FullMockSessionPage() {
               </Button>
             </Link>
             {session.status !== 'COMPLETED' && (
-              <Button loading={advancing} onClick={() => void handleNext(isBreakActive)}>
-                <Clock className="h-4 w-4" />
-                {session.status === 'ON_BREAK'
-                  ? isBreakActive
-                    ? `Skip Break & Enter R${currentRound?.roundType ?? ''}`
-                    : `Start Round ${currentRound?.roundType ?? ''}`
-                  : session.currentRoundIndex >= session.roundOrder.length - 1
-                    ? 'Finalize Full Mock Report'
-                    : currentRound?.status === 'IN_PROGRESS'
-                      ? 'Skip / Proceed to Next Round'
+              currentRound?.status === 'IN_PROGRESS' && currentRound.attemptId ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href={`/student/exam/round${currentRound.roundType}/${currentRound.attemptId}`}>
+                    <Button>
+                      <Play className="h-4 w-4" />
+                      Resume Round {currentRound.roundType}
+                    </Button>
+                  </Link>
+                  <Button variant="outline" onClick={() => setSkipConfirmOpen(true)}>
+                    Skip &amp; Submit Round
+                  </Button>
+                </div>
+              ) : (
+                <Button loading={advancing} onClick={() => void handleNext(isBreakActive)}>
+                  <Clock className="h-4 w-4" />
+                  {session.status === 'ON_BREAK'
+                    ? isBreakActive
+                      ? `Skip Break & Enter R${currentRound?.roundType ?? ''}`
+                      : `Start Round ${currentRound?.roundType ?? ''}`
+                    : session.currentRoundIndex >= session.roundOrder.length - 1
+                      ? 'Finalize Full Mock Report'
                       : 'Start Next Round'}
-              </Button>
+                </Button>
+              )
             )}
           </div>
         </Card>
+
+        <Modal
+          open={skipConfirmOpen}
+          onClose={() => setSkipConfirmOpen(false)}
+          title="Skip & Submit Active Round?"
+          description="Skipping an in-progress round permanently submits your current answers before advancing."
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">
+              Round {currentRound?.roundType} (
+              {currentRound ? ROUND_LABELS[currentRound.roundType] : 'Current Round'}) is still{' '}
+              <strong>IN_PROGRESS</strong>. Are you sure you want to submit it now and advance to
+              the next stage?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setSkipConfirmOpen(false)}>
+                Keep Working
+              </Button>
+              <Button
+                variant="danger"
+                loading={advancing}
+                onClick={() => void handleNext(isBreakActive)}
+              >
+                Confirm Submit &amp; Skip
+              </Button>
+            </div>
+          </div>
+        </Modal>
       </div>
     </PortalShellLayout>
   );

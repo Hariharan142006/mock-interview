@@ -193,6 +193,21 @@ export default function ManageAssessmentPage() {
     return [...SOLO_ROUNDS];
   }, [monitor]);
 
+  const scoreRounds = useMemo<RoundType[]>(() => {
+    if (!monitor) return [];
+    const asg = monitor.assignment;
+    if (asg.rounds && asg.rounds.length > 0) {
+      return [...asg.rounds].sort((a, b) => a - b);
+    }
+    if (asg.roundType) return [asg.roundType];
+    const fromStudents = new Set<RoundType>();
+    monitor.students.forEach((s) => s.roundScores.forEach((r) => fromStudents.add(r.roundType)));
+    if (fromStudents.size > 0) {
+      return Array.from(fromStudents).sort((a, b) => a - b);
+    }
+    return [...SOLO_ROUNDS].sort((a, b) => a - b);
+  }, [monitor]);
+
   const assignedForActiveRound = roundQuestionMap[String(activeRound)] ?? [];
 
   const toggleAssignQuestion = (qId: string) => {
@@ -514,7 +529,9 @@ export default function ManageAssessmentPage() {
           <div className="space-y-4">
             <Card className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                {assessmentRounds.map((rt) => {
+                {assessmentRounds
+                  .filter((rt) => rt !== RoundType.GROUP_DISCUSSION)
+                  .map((rt) => {
                   const cnt = (roundQuestionMap[String(rt)] ?? []).length;
                   const active = activeRound === rt;
                   return (
@@ -831,132 +848,139 @@ export default function ManageAssessmentPage() {
               emptyMessage="No students matched the selected filter."
               columns={[
                 {
-                  key: 'candidate',
-                  header: 'Candidate & Student Details',
+                  key: 'sno',
+                  header: 'S.No',
+                  className:
+                    'w-14 whitespace-nowrap font-mono text-xs font-semibold text-zinc-600 dark:text-zinc-400 tabular-nums',
+                  render: (_s, index) => index + 1,
+                },
+                {
+                  key: 'rollNo',
+                  header: 'Roll No',
+                  className: 'whitespace-nowrap',
+                  render: (s) =>
+                    s.rollNumber ? (
+                      <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                        {s.rollNumber}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">—</span>
+                    ),
+                },
+                {
+                  key: 'studentName',
+                  header: 'Student Name',
+                  className: 'min-w-[180px]',
                   render: (s) => (
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-zinc-950 dark:text-white">{s.name}</p>
-                        {s.rollNumber && (
-                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                            {s.rollNumber}
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-zinc-950 dark:text-white">{s.name}</p>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        {s.email}
+                        {s.year ? ` · Year ${s.year}` : ''}
+                      </p>
+                    </div>
+                  ),
+                },
+                ...scoreRounds.map((rt) => ({
+                  key: `round-${rt}`,
+                  header: `Round ${rt} Score`,
+                  className: 'whitespace-nowrap',
+                  render: (s: AssessmentStudentStatusDTO) => {
+                    const rs = s.roundScores.find((r) => r.roundType === rt);
+                    if (!rs || !rs.attemptId || rs.status === 'NOT_STARTED') {
+                      return (
+                        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                          —
+                        </span>
+                      );
+                    }
+                    const isPending = rs.pendingEvalCount > 0;
+                    const isOverridden = rs.overriddenScore !== undefined;
+                    const pct = rs.pct ?? 0;
+                    return (
+                      <button
+                        type="button"
+                        title={`${ROUND_LABELS[rt]} — Click to inspect / evaluate`}
+                        onClick={() => setInspectTarget({ student: s, roundType: rt })}
+                        className={`inline-flex flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-all hover:shadow-sm ${
+                          rs.status === 'IN_PROGRESS'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
+                            : pct >= 60
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200'
+                              : 'border-zinc-200 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                        }`}
+                      >
+                        {rs.status === 'IN_PROGRESS' ? (
+                          <span className="font-semibold">Live</span>
+                        ) : (
+                          <span className="font-mono font-semibold">
+                            {rs.finalScore ?? 0}/{rs.maxPossibleScore ?? 0}{' '}
+                            <span className="font-sans text-[11px] font-medium opacity-80">
+                              ({pct}%)
+                            </span>
                           </span>
                         )}
-                        {s.year && (
-                          <span className="text-[11px] text-zinc-500">Year {s.year}</span>
+                        {(isPending || isOverridden) && (
+                          <span className="flex items-center gap-1">
+                            {isPending && (
+                              <span className="rounded bg-amber-200/80 px-1 text-[9px] font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+                                Pending
+                              </span>
+                            )}
+                            {isOverridden && (
+                              <span className="rounded bg-blue-200/80 px-1 text-[9px] font-semibold text-blue-900 dark:bg-blue-900/60 dark:text-blue-100">
+                                Adj
+                              </span>
+                            )}
+                          </span>
                         )}
-                      </div>
-                      <p className="text-xs text-zinc-500">{s.email}</p>
-                      {s.skills && s.skills.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {s.skills.slice(0, 4).map((skill) => (
-                            <span
-                              key={skill}
-                              className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 dark:bg-teal-950/50 dark:text-teal-300"
+                      </button>
+                    );
+                  },
+                })),
+                {
+                  key: 'totalScore',
+                  header: 'Total Score',
+                  className: 'whitespace-nowrap',
+                  render: (s) => (
+                    <div className="space-y-1">
+                      {s.scorePct !== undefined ? (
+                        <>
+                          <div className="flex items-center gap-1.5">
+                            <Badge
+                              tone={
+                                s.scorePct >= 60
+                                  ? 'success'
+                                  : s.scorePct >= 40
+                                    ? 'warning'
+                                    : 'danger'
+                              }
                             >
-                              {skill}
+                              {s.scorePct}%
+                            </Badge>
+                            <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                              {s.totalScore} / {s.totalMaxScore}
                             </span>
-                          ))}
+                          </div>
+                          {s.pendingEvalCount > 0 && (
+                            <Badge tone="warning">{s.pendingEvalCount} eval pending</Badge>
+                          )}
+                        </>
+                      ) : (
+                        <Badge tone="neutral">{s.status}</Badge>
+                      )}
+                      {s.violationsCount > 0 && (
+                        <div>
+                          <Badge tone="danger">{s.violationsCount} flag(s)</Badge>
                         </div>
                       )}
                     </div>
                   ),
                 },
                 {
-                  key: 'totalScore',
-                  header: 'Total Score',
-                  render: (s) =>
-                    s.scorePct !== undefined ? (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <Badge tone={s.scorePct >= 60 ? 'success' : s.scorePct >= 40 ? 'warning' : 'danger'}>
-                            {s.scorePct}%
-                          </Badge>
-                          <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                            {s.totalScore} / {s.totalMaxScore}
-                          </span>
-                        </div>
-                        {s.readinessRating && (
-                          <p className="text-[11px] font-medium text-zinc-500">
-                            {s.readinessRating}
-                          </p>
-                        )}
-                        {s.pendingEvalCount > 0 && (
-                          <Badge tone="warning">{s.pendingEvalCount} eval pending</Badge>
-                        )}
-                      </div>
-                    ) : (
-                      <Badge tone="neutral">{s.status}</Badge>
-                    ),
-                },
-                {
-                  key: 'rounds',
-                  header: 'Round-Wise Breakdown (Click to Inspect)',
-                  render: (s) => (
-                    <div className="flex max-w-md flex-wrap gap-1.5">
-                      {s.roundScores.map((rs) => {
-                        const started = rs.attemptId && rs.status !== 'NOT_STARTED';
-                        if (!started) {
-                          return (
-                            <span
-                              key={rs.roundType}
-                              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-zinc-200 px-2 py-1 text-[11px] text-zinc-400 dark:border-zinc-800"
-                            >
-                              R{rs.roundType} · —
-                            </span>
-                          );
-                        }
-                        const isPending = rs.pendingEvalCount > 0;
-                        const isOverridden = rs.overriddenScore !== undefined;
-                        return (
-                          <button
-                            key={rs.roundType}
-                            type="button"
-                            onClick={() => setInspectTarget({ student: s, roundType: rs.roundType })}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all hover:shadow-sm ${
-                              rs.status === 'IN_PROGRESS'
-                                ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
-                                : (rs.pct ?? 0) >= 60
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200'
-                                  : 'border-zinc-200 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
-                            }`}
-                          >
-                            <span>R{rs.roundType}</span>
-                            {rs.status === 'IN_PROGRESS' ? (
-                              <span>Live</span>
-                            ) : (
-                              <span className="font-mono">
-                                {rs.finalScore ?? 0}/{rs.maxPossibleScore ?? 0} ({rs.pct ?? 0}%)
-                              </span>
-                            )}
-                            {isPending && (
-                              <span className="rounded bg-amber-200/80 px-1 text-[9px] text-amber-900">
-                                Pending
-                              </span>
-                            )}
-                            {isOverridden && (
-                              <span className="rounded bg-blue-200/80 px-1 text-[9px] text-blue-900">
-                                Adj
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ),
-                },
-                {
-                  key: 'proctoring',
-                  header: 'Flags',
-                  render: (s) => (
-                    <Badge tone={s.violationsCount > 0 ? 'danger' : 'neutral'}>
-                      {s.violationsCount} flag(s)
-                    </Badge>
-                  ),
-                },
-                {
                   key: 'action',
                   header: 'Action',
+                  className: 'whitespace-nowrap',
                   render: (s) =>
                     s.roundScores.some((r) => r.attemptId) ? (
                       <div className="flex flex-wrap items-center gap-2">
@@ -978,7 +1002,9 @@ export default function ManageAssessmentPage() {
                         </Button>
                       </div>
                     ) : (
-                      <span className="text-xs text-zinc-400">Not attempted</span>
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Not attempted
+                      </span>
                     ),
                 },
               ]}

@@ -36,6 +36,7 @@ export default function PrecheckPage() {
   const [camStatus, setCamStatus] = useState<'pending' | 'ok' | 'fail'>('pending');
   const [micLevel, setMicLevel] = useState(0);
   const [fullscreenOk, setFullscreenOk] = useState(false);
+  const [camBlockedAck, setCamBlockedAck] = useState(false);
   const [starting, setStarting] = useState(false);
 
   const stopPreview = useCallback(() => {
@@ -122,6 +123,16 @@ export default function PrecheckPage() {
   }, [micStatus]);
 
   const handleStartTest = async () => {
+    if (networkLatencyMs === null) {
+      pushToast('Backend connectivity check failed. Re-run checks once online.', 'error');
+      return;
+    }
+    const proctoringActive = !assignment?.proctoring || assignment.proctoring.enabled;
+    if (proctoringActive && camStatus === 'fail' && !camBlockedAck) {
+      pushToast('Grant camera access or acknowledge the proctoring warning before starting.', 'error');
+      return;
+    }
+
     setStarting(true);
     stopPreview();
     try {
@@ -311,6 +322,29 @@ export default function PrecheckPage() {
                     : 'Global round proctoring rules & server-authoritative timers begin once you start.'}
                 </span>
               </div>
+
+              {networkLatencyMs === null && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+                  Backend server appears unreachable. Click <strong>Re-run Checks</strong> before
+                  starting the assessment.
+                </div>
+              )}
+
+              {(!assignment?.proctoring || assignment.proctoring.enabled) &&
+                camStatus === 'fail' && (
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    <input
+                      type="checkbox"
+                      checked={camBlockedAck}
+                      onChange={(e) => setCamBlockedAck(e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded accent-amber-600"
+                    />
+                    <span>
+                      Camera permission is denied or unavailable. I understand webcam proctoring
+                      status will be flagged unless enabled via Re-run Checks.
+                    </span>
+                  </label>
+                )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-4 dark:border-zinc-800">
@@ -326,7 +360,16 @@ export default function PrecheckPage() {
                 Re-run Checks
               </Button>
             </div>
-            <Button loading={starting} onClick={handleStartTest}>
+            <Button
+              loading={starting}
+              disabled={
+                networkLatencyMs === null ||
+                ((!assignment?.proctoring || assignment.proctoring.enabled) &&
+                  camStatus === 'fail' &&
+                  !camBlockedAck)
+              }
+              onClick={handleStartTest}
+            >
               Enter Fullscreen &amp; Start Test
             </Button>
           </div>

@@ -24,7 +24,7 @@ import { cn } from '@mock/utils';
 import { useAuth } from '@/hooks/useAuth';
 
 type StudioTab = 'pipeline' | 'sandbox' | 'rubric';
-type PersonaTab = 'student' | 'faculty' | 'admin';
+type PersonaTab = 'student' | 'faculty';
 
 const ROUNDS = [
   {
@@ -132,7 +132,6 @@ const PERSONA_DATA: Record<
     bullets: string[];
     ctaLabel: string;
     href: string;
-    external?: boolean;
   }
 > = {
   student: {
@@ -161,20 +160,6 @@ const PERSONA_DATA: Record<
     ctaLabel: 'Faculty Sign In',
     href: '/login',
   },
-  admin: {
-    title: 'Super Admin Governance Console',
-    badge: 'Admin Console · :3001',
-    description:
-      'Dedicated administrative console for colleges, departments, batches, versioned question banks, rubrics, encrypted Round 5 AI keys, and proctoring.',
-    bullets: [
-      'Multi-org hierarchy & CSV bulk student/faculty import',
-      'Question versioning & custom 6-round weightage engine',
-      'Encrypted R5 LLM provider config + token/cost dashboard',
-    ],
-    ctaLabel: 'Open Admin Console',
-    href: 'ADMIN_URL',
-    external: true,
-  },
 };
 
 export default function LandingPage() {
@@ -185,7 +170,6 @@ export default function LandingPage() {
 
   const dashboardHref =
     user?.role === UserRole.FACULTY ? '/faculty/dashboard' : '/student/dashboard';
-  const adminUrl = process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001';
   const selectedRound = ROUNDS.find((r) => r.id === activeRoundId) ?? ROUNDS[0];
   const selectedPersona = PERSONA_DATA[persona];
 
@@ -223,15 +207,6 @@ export default function LandingPage() {
             </a>
             <a href="#integrity" className="transition-colors hover:text-zinc-950 dark:hover:text-white">
               Integrity
-            </a>
-            <a
-              href={adminUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-teal-600 transition-colors hover:text-teal-500 dark:text-teal-400"
-            >
-              Admin Console
-              <ArrowRight className="h-3 w-3" />
             </a>
           </nav>
 
@@ -552,9 +527,9 @@ export default function LandingPage() {
       <section id="portals" className="py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <Badge tone="success">Two Specialized Portals</Badge>
+            <Badge tone="success">Candidate &amp; Faculty Workspaces</Badge>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              One Platform. Three Role Experiences.
+              One Portal. Two Role Experiences.
             </h2>
             <div className="mt-6 flex justify-center">
               <SegmentedControl
@@ -563,7 +538,6 @@ export default function LandingPage() {
                 options={[
                   { value: 'student', label: 'Student' },
                   { value: 'faculty', label: 'Faculty' },
-                  { value: 'admin', label: 'Super Admin' },
                 ]}
               />
             </div>
@@ -583,21 +557,12 @@ export default function LandingPage() {
                   {selectedPersona.description}
                 </p>
               </div>
-              {selectedPersona.external ? (
-                <a href={adminUrl} target="_blank" rel="noreferrer">
-                  <Button variant="secondary" size="lg">
-                    {selectedPersona.ctaLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </a>
-              ) : (
-                <Link href={selectedPersona.href}>
-                  <Button size="lg">
-                    {selectedPersona.ctaLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </Link>
-              )}
+              <Link href={selectedPersona.href}>
+                <Button size="lg">
+                  {selectedPersona.ctaLabel}
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
             </div>
 
             <div className="mt-6 grid gap-3 border-t border-zinc-100 pt-6 dark:border-zinc-800 sm:grid-cols-3">
@@ -669,9 +634,6 @@ export default function LandingPage() {
             <Link href="/register" className="hover:text-zinc-950 dark:hover:text-white">
               Register
             </Link>
-            <a href={adminUrl} target="_blank" rel="noreferrer" className="hover:text-zinc-950 dark:hover:text-white">
-              Admin Console
-            </a>
           </div>
         </div>
       </footer>

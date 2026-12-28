@@ -355,5 +355,19 @@ describe('Phase 5: Communication (LSRW), Audio Limits & Faculty Double-Evaluatio
     expect(resultRes.body.data.attempt.status).toBe(AttemptStatus.EVALUATED);
     expect(resultRes.body.data.attempt.finalScore).toBe(43.5);
     expect(resultRes.body.data.evaluationTasks).toHaveLength(2);
+
+    const listenReview = resultRes.body.data.reviews.find(
+      (r: { subType?: string }) => r.subType === QuestionSubType.LISTENING
+    );
+    expect(listenReview?.isCorrect).toBe(true);
+    expect(listenReview?.marksAwarded).toBe(4);
+    expect(listenReview?.subQuestionReviews).toHaveLength(2);
+    expect(listenReview?.subQuestionReviews[0].correctAnswer).toBe('Friday');
+
+    const speakReview = resultRes.body.data.reviews.find(
+      (r: { subType?: string }) => r.subType === QuestionSubType.SPEAKING
+    );
+    expect(speakReview?.evaluationStatus).toBe(EvaluationStatus.COMPLETED);
+    expect(speakReview?.marksAwarded).toBe(22.5);
   });
 });

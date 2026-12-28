@@ -122,7 +122,7 @@ export function useProctoring(params: {
 
     const reportFocusViolation = (type: 'TAB_SWITCH' | 'WINDOW_BLUR') => {
       const now = Date.now();
-      if (now - lastFocusViolationAtRef.current < 1500) return;
+      if (now - lastFocusViolationAtRef.current < 2500) return;
       lastFocusViolationAtRef.current = now;
       void reportRef.current(type);
     };
@@ -144,6 +144,8 @@ export function useProctoring(params: {
       const activeFs = Boolean(document.fullscreenElement);
       setIsFullscreen(!fullscreenRequired || activeFs);
       if (fullscreenRequired && !activeFs && wasFullscreenRef.current) {
+        // Prevent simultaneous blur/visibility events from double-counting the same fullscreen exit
+        lastFocusViolationAtRef.current = Date.now();
         void reportRef.current('FULLSCREEN_EXIT');
       }
       wasFullscreenRef.current = activeFs;

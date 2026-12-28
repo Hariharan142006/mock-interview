@@ -34,6 +34,7 @@ import {
 import { aiCodingService } from '../ai-coding/ai-coding.service';
 import { configsService } from '../configs/configs.service';
 import { evaluationsService } from '../evaluations/evaluations.service';
+import { syncMockSessionOutcome } from './mock-session-score.helper';
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -792,6 +793,14 @@ export const attemptsService = {
           ? 'Writing'
           : q.section || q.topics?.[0] || 'General';
 
+      const subQs = q.subQuestions ?? [];
+      const isLR =
+        q.subType === QuestionSubType.LISTENING || q.subType === QuestionSubType.READING;
+      const effectiveMaxScore =
+        isLR && subQs.length > 0
+          ? subQs.reduce((s, sq) => s + (sq.marks || 1), 0)
+          : q.marks || 1;
+
       const sec = sectionStats.get(sectionKey) ?? {
         total: 0,
         correct: 0,
@@ -800,7 +809,7 @@ export const attemptsService = {
         maxScore: 0,
       };
       sec.total += 1;
-      sec.maxScore += q.marks || 1;
+      sec.maxScore += effectiveMaxScore;
       totalTimeSpent += ans?.timeSpentSec ?? 0;
 
       const isCodeQuestion =
@@ -808,13 +817,8 @@ export const attemptsService = {
         q.subType === QuestionSubType.DEBUGGING ||
         q.subType === QuestionSubType.AI_CODING;
 
-      if (q.subType === QuestionSubType.LISTENING || q.subType === QuestionSubType.READING) {
-        const subQs = q.subQuestions ?? [];
+      if (isLR) {
         const subAnswers = (ans?.subAnswers as Record<string, string> | null) ?? {};
-        const totalSubMarks = subQs.reduce((s, sq) => s + (sq.marks || 1), 0);
-        if (totalSubMarks > 0 && sec.maxScore === (q.marks || 1)) {
-          sec.maxScore = totalSubMarks;
-        }
         let earned = 0;
         let allSubCorrect = subQs.length > 0;
         let anySubAnswered = false;
@@ -970,7 +974,7 @@ export const attemptsService = {
 
     if (manualItems.length > 0) {
       await configsService.listRubrics();
-      const [speakingRubric, writingRubric, batch, assignment] = await Promise.all([
+      const [speakingRubricActive, writingRubricActive, batch, assignment] = await Promise.all([
         prisma.rubric.findFirst({ where: { subType: 'SPEAKING', isActive: true } }),
         prisma.rubric.findFirst({ where: { subType: 'WRITING', isActive: true } }),
         attempt.batchId ? prisma.batch.findUnique({ where: { id: attempt.batchId } }) : null,
@@ -978,6 +982,13 @@ export const attemptsService = {
           ? prisma.testAssignment.findUnique({ where: { id: attempt.assignmentId } })
           : null,
       ]);
+
+      const speakingRubric =
+        speakingRubricActive ??
+        (await prisma.rubric.findFirst({ where: { subType: 'SPEAKING' } }));
+      const writingRubric =
+        writingRubricActive ??
+        (await prisma.rubric.findFirst({ where: { subType: 'WRITING' } }));
 
       const doubleEvaluation = Boolean(
         assignment?.doubleEvaluation ?? batch?.doubleEvaluation ?? false
@@ -990,7 +1001,10 @@ export const attemptsService = {
         const ans = answerMap.get(q.id);
         const isSpeaking = q.subType === QuestionSubType.SPEAKING;
         const rubric = isSpeaking ? speakingRubric : writingRubric;
-        if (!rubric) continue;
+        if (!rubric) {
+          hasPendingEval = true;
+          continue;
+        }
 
         const writingText = !isSpeaking ? ans?.textAnswer ?? '' : undefined;
         const wordCount =
@@ -1056,6 +1070,10 @@ export const attemptsService = {
         } as Prisma.InputJsonValue,
       },
     });
+
+    if (updated.mockSessionId) {
+      await syncMockSessionOutcome(updated.mockSessionId);
+    }
 
     return updated;
   },
@@ -1420,6 +1438,14 @@ export const attemptsService = {
     const questionMap = new Map(questions.map((q) => [q.id, q]));
     const answerMap = new Map(attempt.answers.map((a) => [a.questionId, a]));
 
+    const evaluationTasks =
+      attempt.roundType === RoundType.COMMUNICATION
+        ? await evaluationsService.listTasksForAttempt(attempt.id)
+        : undefined;
+    const evalTaskByQId = new Map(
+      (evaluationTasks ?? []).map((t) => [t.questionId, t])
+    );
+
     const reviews: QuestionReviewDTO[] = attempt.questionIds
       .map((id) => questionMap.get(id))
       .filter((q): q is Question => Boolean(q))
@@ -1451,6 +1477,70 @@ export const attemptsService = {
           };
         }
 
+        if (q.subType === QuestionSubType.LISTENING || q.subType === QuestionSubType.READING) {
+          const subQs = q.subQuestions ?? [];
+          const subAnswers = (ans?.subAnswers as Record<string, string> | null) ?? {};
+          let earned = 0;
+          let allSubCorrect = subQs.length > 0;
+          const subQuestionReviews = subQs.map((sq) => {
+            const rawStudent = (subAnswers[sq.id] ?? '').trim();
+            const rawExpected = (sq.correctAnswer ?? '').trim();
+            const isSubCorrect =
+              rawStudent.length > 0 &&
+              rawStudent.toLowerCase() === rawExpected.toLowerCase();
+            const maxMarks = sq.marks || 1;
+            const subAwarded = isSubCorrect ? maxMarks : 0;
+            if (isSubCorrect) {
+              earned += subAwarded;
+            } else {
+              allSubCorrect = false;
+            }
+            return {
+              id: sq.id,
+              prompt: sq.prompt,
+              questionKind: sq.questionKind as 'MCQ' | 'TRUE_FALSE' | 'FILL_BLANK',
+              studentAnswer: rawStudent || undefined,
+              correctAnswer: rawExpected || undefined,
+              isCorrect: isSubCorrect,
+              marksAwarded: roundTo2(subAwarded),
+              maxMarks,
+            };
+          });
+
+          return {
+            questionId: q.id,
+            title: q.title,
+            prompt: q.prompt,
+            section: q.subType === QuestionSubType.LISTENING ? 'Listening' : 'Reading',
+            isCorrect: allSubCorrect,
+            marksAwarded: roundTo2(earned),
+            explanation: q.explanation ?? undefined,
+            timeSpentSec: ans?.timeSpentSec ?? 0,
+            subType: q.subType as QuestionSubType,
+            subQuestionReviews,
+          };
+        }
+
+        if (q.subType === QuestionSubType.SPEAKING || q.subType === QuestionSubType.WRITING) {
+          const task = evalTaskByQId.get(q.id);
+          const isCompleted = task?.status === EvaluationStatus.COMPLETED;
+          const marksAwarded = isCompleted ? roundTo2(task?.finalAveragedScore ?? 0) : 0;
+          return {
+            questionId: q.id,
+            title: q.title,
+            prompt: q.prompt,
+            section: q.subType === QuestionSubType.SPEAKING ? 'Speaking' : 'Writing',
+            isCorrect: Boolean(isCompleted && marksAwarded > 0),
+            marksAwarded,
+            explanation: q.explanation ?? undefined,
+            timeSpentSec: ans?.timeSpentSec ?? 0,
+            subType: q.subType as QuestionSubType,
+            evaluationStatus: task?.status ?? EvaluationStatus.PENDING,
+            submittedText: task?.writingText ?? ans?.textAnswer ?? undefined,
+            audioAssetId: task?.audioAssetId ?? ans?.audioAssetId ?? undefined,
+          };
+        }
+
         const selected = ans?.selectedOptionIndex ?? undefined;
         const isCorrect =
           selected !== undefined && selected !== null && selected === q.correctOptionIndex;
@@ -1478,11 +1568,6 @@ export const attemptsService = {
           subType: q.subType as QuestionSubType,
         };
       });
-
-    const evaluationTasks =
-      attempt.roundType === RoundType.COMMUNICATION
-        ? await evaluationsService.listTasksForAttempt(attempt.id)
-        : undefined;
 
     const aiSessionDoc =
       attempt.roundType === RoundType.AI_CODING

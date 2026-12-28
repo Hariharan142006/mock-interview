@@ -208,6 +208,17 @@ export interface RoundAttemptDTO {
   hintsUsed?: Array<{ questionId: string; hintIndex: number; hintText: string; penalty: number }>;
 }
 
+export interface SubQuestionReviewDTO {
+  id: string;
+  prompt: string;
+  questionKind: 'MCQ' | 'TRUE_FALSE' | 'FILL_BLANK';
+  studentAnswer?: string;
+  correctAnswer?: string;
+  isCorrect: boolean;
+  marksAwarded: number;
+  maxMarks: number;
+}
+
 export interface QuestionReviewDTO {
   questionId: string;
   title: string;
@@ -228,6 +239,11 @@ export interface QuestionReviewDTO {
   passedCases?: number;
   totalCases?: number;
   complexityNotes?: string;
+  // Round 1 LSRW review metadata
+  subQuestionReviews?: SubQuestionReviewDTO[];
+  evaluationStatus?: import('./evaluation.types').EvaluationStatus;
+  submittedText?: string;
+  audioAssetId?: string;
 }
 
 export interface TestCaseOutcomeDTO {
